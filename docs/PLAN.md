@@ -651,8 +651,8 @@ Kotlin には `<<` がないので、`shl` / `shr` は `Int` と同じ中置関�
 | Long / Double 自然順 | `Arrays.sort` | なし | **決定**: 自作しない。Long は 5×10^6 要素で最小 74 ms。8 bit 基数ソートは 167 ms で、採用条件(1.3 倍以上速い)を満たさない |
 | Char | `Arrays.sort`(JDK が計数ソートを使用) | なし | 自作不要 |
 | 降順 | 昇順 + 反転 | なし | 符号反転は使わない |
-| `argsort`、`sortBy { intKey }` | `(key.toLong() shl 32) or i` を Long ソート | | 比較関数不要で安定。実機で Long の `Arrays.sort` が速いので、Int キーで最速の見込み |
-| `sortByLong {}`、Long の `argsort` | 8 bit の LSD 基数ソートで添字を並べる(`KeySort.kt`) | | 64 bit に収まらないため別実装。比較関数が不要で安定。**未計測**で、採否は下の「ソートの採否」で決める |
+| `argsort`、`sortBy { intKey }` | `(key.toLong() shl 32) or i` を Long ソート | | 比較関数不要で安定。**決定**(2026-12-12): 添字のマージソートは採用条件を満たさない。標準の `sortedBy` より 1.4〜2.1 倍速い(`docs/judge-env.md` §9)。1 回目に限れば基数ソートの方が速い可能性があり、積んである作業に置いた |
+| `sortByLong {}`、Long の `argsort` | 8 bit の LSD 基数ソートで添字を並べる(`KeySort.kt`) | | 64 bit に収まらないため別実装。比較関数が不要で安定。**決定**(2026-12-12): 20 万要素の 1 回目で、16 bit 基数ソート、キーの幅が狭いときに詰めて `Arrays.sort` するハイブリッド、添字のマージソートのどれも、採用条件(1.3 倍以上速い)を満たさない。標準の `sortedBy` より 3.3〜4.2 倍速い(`docs/judge-env.md` §9) |
 | `sortByDouble {}`、Double の `argsort` | ビット変換で全順序の Long に変換し、`sortByLong` と同じ処理 | | `-0.0` と `NaN` の順序を `Double.compare` と一致させる |
 | `sortWith(comparator)` | `IntComparator` + 反復版の pdqsort 系 / マージソート | | inline は再帰と巨大メソッドの制約があるため `fun interface` を使用 |
 | 安定ソート | 反復版マージソート | | 作業領域を再利用 |
@@ -1028,7 +1028,7 @@ class KTypeList { /* KType を使って実装 */ }
 | 変異テストのゲートの見直し | 完了(2026-11-08)。検出率の閾値をやめ、確認済みの生存変異との差分をゲートにした(§7.1、`docs/mutation-gate.md`)。x64 の CI の nightly でも通過した(`b1c07a3`) |
 | 全型の `Deque` | 完了(2026-11-08)。Int、Long、Double、Char の `Deque` と変換を生成し、全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.4.1。E2E の `e2e/usage/deque-all` に、BFS と 0-1 BFS を入れた。AtCoder への提出は、判断が変わらないので行っていない。変異テストのゲートは、マージ後の `ed5da43` で x64 の CI の nightly でも通過した |
 | 単純ヒープ、インデックス付きヒープ、配列拡張 | 完了(2026-11-10)。Int、Long、Double の `MinHeap` と `MaxHeap` 6 クラス、`IndexedMinHeap` と `IndexedMaxHeap` 6 クラス、4 型の配列拡張を生成し、全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.5.1、§5.5.2、§5.8.3。配列拡張が `List` を使う提出に入らないように、バンドラの規則を足した(§8.2)。E2E の `e2e/usage/heaps-all`(インデックス付きヒープの Dijkstra を含む)と `e2e/usage/array-extensions` を足した。AtCoder への提出は、判断が変わらないので行っていない。変異テストのゲートは x64 の CI の nightly でも通過した(`ca6cbeb`、`docs/mutation-gate.md` §5) |
-| ソートの実測と採否(§6)、argsort の代表問題 | **未実施** |
+| ソートの実測と採否(§6)、argsort の代表問題 | 完了(2026-12-12)。コードテストで、Int キーと Long キーの argsort を候補と比べ、どちらも今の方式のままにした(§6、`docs/judge-env.md` §9)。`Double` は `Long` と同じ処理なので、別には測っていない。ABC 113 C を Long キーの `argsort` で提出し、AC、333 ms(`docs/judge-env.md` §10)。E2E の `e2e/usage/abc113c` を足した |
 
 **積んである作業**
 
@@ -1037,7 +1037,7 @@ class KTypeList { /* KType を使って実装 */ }
 | 作業 | 内容 | 手作業 |
 |---|---|---|
 | `nextCapacity` の拡張率の決定 | 暫定で 1.5 倍のまま | コードテスト(`e2e/experiments/GrowthRate.kt`) |
-| ソートの採否と argsort の代表問題 | §6。Phase 2 の完了条件。`Long`、`Double` の `argsort` と `sortByLong` などの既定である基数ソートも測る。基数ソートは測らずに `v0.3.0` に入れた(2026-11-08 に所有者が決定。`v0.2.0` には `Long`、`Double` の `argsort` がなく、悪くなるものがないため) | 提出 |
+| Int キーの argsort の基数ソート | 2026-12-12 の計測で、0〜99 のキーの 1 回目は、Int の今の方式(詰めて `Arrays.sort`)が 87 ms、Long の 8 bit 基数ソートが 36 ms だった(`docs/judge-env.md` §9)。ただし、このキーでは基数ソートが 1 パスで終わるので有利で、全範囲の Int キーでは測っていない。測るなら、Int キー専用の 4 パスの基数ソートを候補に足し、`full` と `small` の採用条件を先に決める | コードテスト |
 | 標準と同じ書き方の不足 | `sumOf` は `Long` のセレクタだけなので、`doubles.sumOf { it * 2.0 }` はコンパイルエラーになる(`sumOfDouble` なら `sortByDouble` と揃う)。`String` から `CharList` を直接作れず、`s.toCharArray().toCharList()` と 2 回コピーする。どちらもコンパイルエラーか小さな無駄で、誤答や黙ったボクシングにはならないので、必要になったら足す | なし |
 | メモリの目標の確認 | §15。JVM の基礎分を差し引いて、`java.util` 比 1/3 以下を満たすかを確かめる | コードテスト |
 | キーソートのファイル分割 | Int キーの `sortBy`、`sortWith`、`subList` だけの提出にも `KeySort.kt`(約 2 KB)が入る。`sortByLong` などを別ファイルに分けると減らせる。節約が小さいので急がない | なし |
@@ -1185,7 +1185,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | コンパイル時間の上限 | 未確認。公式の記載は見つからない(下記)。増え方の参考値は `docs/judge-env.md` | 後回し。Phase 4 でツリーを入れるときか、実際の提出が大きくなったとき(`e2e/experiments/size-probe.py` のファイルをコードテストで確認。手作業なので依頼は最小限にする) |
 | ソース長の上限 | 未確認。公式の記載は見つからない(下記)。512 KiB は個人の記事で見つけた値で、公式の裏付けはない | 同上 |
 | `nextCapacity` の拡張率 | 暫定で 1.5 倍 | 未実施。Phase 2 以降(`e2e/experiments/GrowthRate.kt`) |
-| `java.util` との 1 回実行の比較(S5) | `IntList` は 10^6 要素で 2.1 倍速い(`docs/judge-env.md` §6)。`LongIntMinHeap` は実行時間全体で 1.4 倍速い(同 §7)。他のコレクションは各 Phase で確認 | 各 Phase |
+| `java.util` との 1 回実行の比較(S5) | `IntList` は 10^6 要素で 2.1 倍速い(`docs/judge-env.md` §6)。`LongIntMinHeap` は実行時間全体で 1.4 倍速い(同 §7)。argsort は 20 万要素の 1 回目で、Int キーが 1.4〜2.1 倍、Long キーが 3.3〜4.2 倍速い(同 §9)。他のコレクションは各 Phase で確認 | 各 Phase |
 | メモリの目標(`java.util` 比 1/3 以下) | 未確認。プロセス全体では 0.67 倍だが JVM の基礎分を含む | Phase 2 |
 | `add` の n = 10^6 での速度 | `modCount` の有無と関係なく、同じ構造の比較クラスより約 1.5 倍遅い(0.40 と 0.55〜0.68 ops/ms)。原因は未解明。`ArrayList`(0.25)には勝つ。値は arm64 の JMH だけで、判断には使えない(§7.6) | x64 の CI で JMH を確認するとき |
 | コードテストと本番のジャッジが同じ構成か | 未確認。コードテストの実測は `docs/judge-env.md` | 確認手段なし |
