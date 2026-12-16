@@ -5,6 +5,9 @@ import java.io.File
 
 /** Maps templates to generated files. The output is deterministic so CI can compare it. */
 object Codegen {
+    const val MIN_HEAP = "MinHeap"
+    const val MAX_HEAP = "MaxHeap"
+
     /** Element types of single-type templates, from docs/PLAN.md section 5.1. */
     val GENERATED_TYPES = listOf("Int", "Long", "Double", "Char")
 
@@ -12,18 +15,28 @@ object Codegen {
     val HEAP_TYPES = GENERATED_TYPES - "Char"
 
     /**
-     * Key and value types of pair templates, from docs/PLAN.md section 5.1.
-     * These are the pair heaps' combinations. Other collections need their own: see Phase 3 in that document.
+     * Key and value types of each pair collection, from docs/PLAN.md section 5.1.
+     * A pair template belongs to the collection whose name follows [PAIR_TEMPLATE_PREFIX] in its file name.
      */
-    val GENERATED_PAIRS = listOf("Int", "Long", "Double").flatMap { key -> listOf("Int", "Long", "Obj").map { key to it } }
+    val PAIRS: Map<String, List<Pair<String, String>>> = mapOf(
+        MIN_HEAP to pairs(listOf("Int", "Long", "Double"), listOf("Int", "Long", "Obj")),
+        "HashMap" to pairs(listOf("Int", "Long", "Char", "Double", "Obj"), listOf("Int", "Long", "Double", "Obj")) - ("Obj" to "Obj"),
+        "TreeMap" to pairs(listOf("Int", "Long", "Double", "Char"), listOf("Int", "Long", "Double", "Obj")),
+    )
+
+    private fun pairs(keys: List<String>, values: List<String>) = keys.flatMap { key -> values.map { key to it } }
+
+    private fun pairsOf(templateName: String): List<Pair<String, String>> {
+        val rest = templateName.removePrefix(PAIR_TEMPLATE_PREFIX)
+        return PAIRS.entries.singleOrNull { rest.startsWith(it.key) }?.value
+            ?: throw IllegalArgumentException("$templateName is not a template of any collection in PAIRS: ${PAIRS.keys}")
+    }
 
     private const val TEMPLATE_PREFIX = "KType"
     private const val PAIR_TEMPLATE_PREFIX = "KTypeVType"
 
     /** A name with this holds a conversion, expanded once for each pair of different element types. */
     private const val CONVERSION_TARGET = "VType"
-    const val MIN_HEAP = "MinHeap"
-    const val MAX_HEAP = "MaxHeap"
     // REUSE-IgnoreStart
     private const val SPDX = "// SPDX-License-Identifier: CC0-1.0\n"
     // REUSE-IgnoreEnd
@@ -52,11 +65,13 @@ object Codegen {
             for (maxHeap in directions) {
                 val fileName = if (maxHeap) template.name.replace(MIN_HEAP, MAX_HEAP) else template.name
                 if (template.name.startsWith(PAIR_TEMPLATE_PREFIX)) {
-                    val values = if (template.name.endsWith("Test.kt")) TEST_VALUE_SPECS else VALUE_SPECS
-                    for ((key, value) in GENERATED_PAIRS) {
+                    val isTest = template.name.endsWith("Test.kt")
+                    val keys = if (isTest) TEST_TYPE_SPECS else TYPE_SPECS
+                    val values = if (isTest) TEST_VALUE_SPECS else VALUE_SPECS
+                    for ((key, value) in pairsOf(template.name)) {
                         val name = fileName.replace(PAIR_TEMPLATE_PREFIX, key + value)
                         result["ac_primitive_collections/$name"] = header(label) +
-                            TemplateEngine.expand(body, TYPE_SPECS.getValue(key), values.getValue(value), maxHeap)
+                            TemplateEngine.expand(body, keys.getValue(key), values.getValue(value), maxHeap)
                     }
                     continue
                 }

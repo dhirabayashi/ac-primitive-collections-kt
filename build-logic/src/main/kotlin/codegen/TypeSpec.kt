@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: CC0-1.0
 package codegen
 
+private const val OBJ = "Obj"
+
 /** How one element type fills in the template tokens, macros, and flags. */
 data class TypeSpec(
     val name: String,
@@ -8,7 +10,18 @@ data class TypeSpec(
     val flags: Set<String>,
     /** Macro bodies. `$0`, `$1` stand for the macro's arguments. */
     val macros: Map<String, String>,
-)
+    /** What replaces `KType`. It differs from [name] only when a test fills a generic key with a concrete type. */
+    val tokenName: String = name,
+    /** Whole words that do not simply become [tokenName]. They apply before [tokenName] replaces every remaining `KType`. */
+    val words: Map<String, String> = mapOf("KStored" to name),
+    /** In test templates, the type argument of a class with a generic key. See [ValueSpec.testClassTypeArgument]. */
+    val testClassTypeArgument: String? = null,
+) {
+    val isGeneric: Boolean get() = name == OBJ
+}
+
+private fun primitiveKey(name: String, zero: String, flags: Set<String>, macros: Map<String, String>) =
+    TypeSpec(name, zero, flags, macros + mapOf("K_NEW_ARRAY" to "${name}Array(\$0)", "K_CAST" to "\$0"))
 
 private fun numericSum(sumType: String, sumZero: String, toSum: String) = mapOf(
     "K_SUM_TYPE" to sumType,
@@ -34,22 +47,49 @@ private val totalOrderOperators = mapOf(
     "K_HASH" to "\$0.hashCode()",
 )
 
-/** Every key type that docs/PLAN.md section 5.1 plans for. [Codegen.GENERATED_TYPES] and [Codegen.GENERATED_PAIRS] select the active ones. */
+/** A key held as a reference. It has no order, so `K_LT` and `K_BEFORE` are errors, and only pair templates take it. */
+private val objKey = TypeSpec(
+    OBJ,
+    "null",
+    setOf("K_OBJ"),
+    mapOf(
+        "K_EQ" to "(\$0 == \$1)",
+        "K_HASH" to "\$0.hashCode()",
+        "K_NEW_ARRAY" to "arrayOfNulls<Any?>(\$0)",
+        "K_CAST" to "(\$0 as K)",
+        "K_NULL" to "null",
+    ),
+    // Inside a longer name, such as `toKTypeList`, the type is still called Obj.
+    words = mapOf("KTypeArray" to "Array<Any?>", "KStored" to "Any?", "KType" to "K"),
+)
+
+/** Every key type that docs/PLAN.md section 5.1 plans for. [Codegen.GENERATED_TYPES] and [Codegen.PAIRS] select the active ones. */
 val TYPE_SPECS: Map<String, TypeSpec> = listOf(
-    TypeSpec(
+    primitiveKey(
         "Int", "0", setOf("K_NUMERIC", "K_INTEGRAL", "K_HAS_RANGE", "K_INT"),
         comparableOperators + numericSum("Long", "0L", "\$0.toLong()") + ("K_ARGSORT" to "\$0.argsortBy { it }") + testMacros("\$0", "\$0.nextInt()"),
     ),
-    TypeSpec(
+    primitiveKey(
         "Long", "0L", setOf("K_NUMERIC", "K_INTEGRAL", "K_HAS_RANGE"),
         comparableOperators + numericSum("Long", "0L", "\$0") + ("K_ARGSORT" to "\$0.argsortByLong { it }") + testMacros("\$0.toInt()", "\$0.nextLong()"),
     ),
-    TypeSpec(
+    primitiveKey(
         "Double", "0.0", setOf("K_NUMERIC", "K_FLOATING"),
         totalOrderOperators + numericSum("Double", "0.0", "\$0") + ("K_ARGSORT" to "\$0.argsortByDouble { it }") + testMacros("\$0.toInt()", "Double.fromBits(\$0.nextLong())"),
     ),
-    TypeSpec("Char", "'\\u0000'", setOf("K_HAS_RANGE"), comparableOperators + ("K_ARGSORT" to "\$0.argsortBy { it.code }") + testMacros("\$0.code", "\$0.nextInt().toChar()")),
+    primitiveKey("Char", "'\\u0000'", setOf("K_HAS_RANGE"), comparableOperators + ("K_ARGSORT" to "\$0.argsortBy { it.code }") + testMacros("\$0.code", "\$0.nextInt().toChar()")),
+    objKey,
 ).associateBy { it.name }
+
+/** The same, for test templates: an Obj key is tested with `K = Int` so that the test bodies stay shared. */
+val TEST_TYPE_SPECS: Map<String, TypeSpec> = TYPE_SPECS + (
+    OBJ to objKey.copy(
+        macros = objKey.macros + testMacros("\$0", "\$0.nextInt()"),
+        words = emptyMap(),
+        tokenName = "Int",
+        testClassTypeArgument = "<Int>",
+    )
+)
 
 /** How the value side of a pair template fills in. [tokens] apply in order. */
 data class ValueSpec(
@@ -63,32 +103,36 @@ data class ValueSpec(
     val isGeneric: Boolean get() = name == OBJ
 }
 
-private const val OBJ = "Obj"
-
+// Zero and equality come from the key side, so that Double values follow the same total order as Double keys.
 private fun primitiveValue(name: String) = ValueSpec(
     name,
     emptySet(),
-    mapOf("V_NEW_ARRAY" to "${name}Array(\$0)", "V_CAST" to "\$0"),
-    listOf("KTypeVType" to "KType$name", "VTypeArray" to "${name}Array", "VStored" to name, "VType" to name),
+    mapOf(
+        "V_NEW_ARRAY" to "${name}Array(\$0)",
+        "V_CAST" to "\$0",
+        "V_ZERO" to TYPE_SPECS.getValue(name).zero,
+        "V_EQ" to TYPE_SPECS.getValue(name).macros.getValue("K_EQ"),
+    ),
+    listOf("VTypeArray" to "${name}Array", "VStored" to name, "VTypeOrNull" to name, "VType" to name),
 )
 
 private val objValue = ValueSpec(
     OBJ,
     setOf("V_OBJ"),
-    mapOf("V_NEW_ARRAY" to "arrayOfNulls<Any?>(\$0)", "V_CAST" to "(\$0 as V)", "V_NULL" to "null"),
-    listOf("KTypeVType" to "KType$OBJ", "VTypeArray" to "Array<Any?>", "VStored" to "Any?", "VType" to "V"),
+    mapOf("V_NEW_ARRAY" to "arrayOfNulls<Any?>(\$0)", "V_CAST" to "(\$0 as V)", "V_NULL" to "null", "V_ZERO" to "null", "V_EQ" to "(\$0 == \$1)"),
+    listOf("VTypeArray" to "Array<Any?>", "VStored" to "Any?", "VTypeOrNull" to "V?", "VType" to "V"),
 )
 
 /** The target type of a conversion template. */
 fun conversionTarget(typeName: String): ValueSpec = primitiveValue(typeName)
 
-/** Values that docs/PLAN.md section 5.1 plans for pair heaps. */
-val VALUE_SPECS: Map<String, ValueSpec> = listOf(primitiveValue("Int"), primitiveValue("Long"), objValue).associateBy { it.name }
+/** Every value type that docs/PLAN.md section 5.1 plans for. [Codegen.PAIRS] selects the active ones. */
+val VALUE_SPECS: Map<String, ValueSpec> = listOf(primitiveValue("Int"), primitiveValue("Long"), primitiveValue("Double"), objValue).associateBy { it.name }
 
-/** The same, for test templates: an Obj heap is tested with `V = Int` so that the test bodies stay shared. */
+/** The same, for test templates: an Obj value is tested with `V = Int` so that the test bodies stay shared. */
 val TEST_VALUE_SPECS: Map<String, ValueSpec> = VALUE_SPECS + (
     OBJ to objValue.copy(
-        tokens = listOf("KTypeVType" to "KType$OBJ", "VType" to "Int"),
+        tokens = listOf("VTypeOrNull" to "Int?", "VType" to "Int"),
         testClassTypeArgument = "<Int>",
     )
 )
