@@ -8,7 +8,10 @@ object TemplateEngine {
     private val MACRO_ARGUMENT = Regex("""\$[01]""")
     private val PAIR_CLASS_NAME = Regex("""\bKTypeVType\w+""")
 
-    /** `/*<V>*/` keeps the template valid Kotlin for Int values and becomes `<V>` for a generic value. */
+    /**
+     * `/*<K, V>*/` keeps the template valid Kotlin for Int and leaves only the generic ones: `<K>`, `<V>`, or nothing.
+     * `/*<*>*/` stays when either is generic. No collection has both, so one star is enough.
+     */
     private val COMMENTED_TYPE_ARGUMENTS = Regex("""/\*(<.*?>)\*/""")
 
     /**
@@ -16,27 +19,46 @@ object TemplateEngine {
      * [maxHeap] turns `MinHeap` into `MaxHeap` and makes `K_BEFORE(a, b)` mean "b is smaller".
      */
     fun expand(template: String, spec: TypeSpec, value: ValueSpec? = null, maxHeap: Boolean = false): String {
+        require(!spec.isGeneric || (value != null && !value.isGeneric)) { "An Obj key needs a primitive value: ${value?.name}" }
         val flags = spec.flags + value?.flags.orEmpty() + (if (maxHeap) setOf(MAX_HEAP_FLAG) else emptySet())
-        val macros = spec.macros + value?.macros.orEmpty() + ("K_ZERO" to spec.zero) + ("K_BEFORE" to beforeBody(spec, maxHeap))
+        val macros = spec.macros + value?.macros.orEmpty() + ("K_ZERO" to spec.zero) + beforeMacro(spec, maxHeap)
         val selected = applyConditionals(template, flags)
         var text = expandMacros(selected, spec.name, macros)
         if (value != null) {
-            text = COMMENTED_TYPE_ARGUMENTS.replace(text) { if (value.isGeneric) it.groupValues[1] else "" }
-            value.testClassTypeArgument?.let { argument ->
+            text = COMMENTED_TYPE_ARGUMENTS.replace(text) { typeArguments(it.groupValues[1], spec, value) }
+            (spec.testClassTypeArgument ?: value.testClassTypeArgument)?.let { argument ->
                 text = PAIR_CLASS_NAME.replace(text) { if (it.value.endsWith("Test")) it.value else it.value + argument }
             }
+            val pairName = spec.name + value.name
+            text = text.replace("KTypeVType", pairName).replace("ktypeVType", pairName.replaceFirstChar(Char::lowercase))
             for ((token, replacement) in value.tokens) text = text.replace(token, replacement)
         }
         if (maxHeap) text = text.replace("MinHeap", "MaxHeap")
+        for ((word, replacement) in spec.words) text = Regex("\\b$word\\b").replace(text, Regex.escapeReplacement(replacement))
         return text
-            .replace("KTYPE", spec.name.uppercase())
-            .replace("KType", spec.name)
-            .replace("ktype", spec.name.replaceFirstChar(Char::lowercase))
+            .replace("KTYPE", spec.tokenName.uppercase())
+            .replace("KType", spec.tokenName)
+            .replace("ktype", spec.tokenName.replaceFirstChar(Char::lowercase))
     }
 
-    private fun beforeBody(spec: TypeSpec, maxHeap: Boolean): String {
-        val lessThan = spec.macros.getValue("K_LT")
-        return if (maxHeap) MACRO_ARGUMENT.replace(lessThan) { if (it.value == "\$0") "\$1" else "\$0" } else lessThan
+    /** Keeps the generic ones of the type parameters in [list], such as `<K, V>`. */
+    private fun typeArguments(list: String, spec: TypeSpec, value: ValueSpec): String {
+        val kept = list.removeSurrounding("<", ">").split(",").map { it.trim() }.filter { parameter ->
+            when (parameter) {
+                "K" -> spec.isGeneric
+                "V" -> value.isGeneric
+                "*" -> spec.isGeneric || value.isGeneric
+                else -> throw IllegalArgumentException("Unknown type parameter in /*$list*/: $parameter")
+            }
+        }
+        return if (kept.isEmpty()) "" else kept.joinToString(", ", "<", ">")
+    }
+
+    /** Empty for a type without an order, so that a template that compares such keys fails to expand. */
+    private fun beforeMacro(spec: TypeSpec, maxHeap: Boolean): Map<String, String> {
+        val lessThan = spec.macros["K_LT"] ?: return emptyMap()
+        val body = if (maxHeap) MACRO_ARGUMENT.replace(lessThan) { if (it.value == "\$0") "\$1" else "\$0" } else lessThan
+        return mapOf("K_BEFORE" to body)
     }
 
     private fun applyConditionals(template: String, flags: Set<String>): String {

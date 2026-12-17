@@ -38,6 +38,7 @@ class MutationGateTest {
     fun readsBothTypesOfAPairTemplateInEitherDirection() {
         assertEquals(GeneratedFile("KTypeVTypeMinHeap.kt", "Int", "Obj"), TemplateMap.parse("IntObjMaxHeap.kt", "KTypeVTypeMinHeap.kt"))
         assertEquals(GeneratedFile("KTypeVTypeMinHeap.kt", "Double", "Long"), TemplateMap.parse("DoubleLongMinHeap.kt", "KTypeVTypeMinHeap.kt"))
+        assertEquals(GeneratedFile("KTypeVTypeHashMap.kt", "Obj", "Double"), TemplateMap.parse("ObjDoubleHashMap.kt", "KTypeVTypeHashMap.kt"))
     }
 
     @Test
