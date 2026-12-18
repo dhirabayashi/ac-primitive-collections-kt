@@ -540,6 +540,28 @@ while (queue.isNotEmpty()) {
 
 **イテレーション中の変更**: `modCount` で検出して例外にします(コストは実測で確認)。AtCoder で黙って誤答になるより、RE で気づける方が有益と判断します。
 
+#### 5.6.1 `HashSet` の実装で決めたこと(2026-12-17)
+
+テンプレートは `templates/KTypeHashSet.kt` と、標準コレクションとの変換を分けた `templates/KTypeHashSetConversions.kt` です。4 型(Int、Long、Double、Char)を生成します。ハッシュ関数、容量、ソルトは `HashSupport.kt` にあり、`HashMap` でも使います。
+
+| 分類 | 操作 |
+|---|---|
+| 基本 | `add`、`remove`(どちらも変化の有無を返す)、`contains`(`in`)、`size`、`isEmpty`、`isNotEmpty`、`clear`、`ensureCapacity` |
+| まとめて | `addAll(IntArray / IntHashSet / IntProgression / Iterable<Int>)`、`removeAll`、`retainAll`、`containsAll`、`removeIf` |
+| 演算 | `+=`、`-=`、`+`、`-`、`union`、`intersect`、`subtract` |
+| その他 | `forEach`、`for (x in s)`、`toIntArray`、`toSortedArray`、`toSet`、`toMutableSet`、`copy`、`joinToString`、`equals`、`hashCode`、`toString` |
+| 生成 | `IntHashSet(capacity)`、`IntHashSet(capacity, salt)`、`intHashSetOf(...)`、`IntArray.toIntHashSet()`、`IntProgression.toIntHashSet()`、`Iterable<Int>.toIntHashSet()` |
+
+- **負荷率は暫定で 1/2 です。** `HashSupport.kt` の `HASH_LOAD_EIGHTHS`(8 分のいくつか)だけで変えられます。実測で決めます。
+- **ハッシュはキーの全ビットから計算します。** `Long.hashCode()` は上位と下位 32 ビットの XOR なので、`(i, i)` を 1 つの `Long` に詰めたキーがすべて 0 になります。`K_HASH_BITS` で 64 ビットのまま渡し、乗算とシフトを 2 回ずつかけます。`Double` は `toBits()` を使うので、`NaN` はビット列が違っても同じ要素になります。
+- **`clear` は新しいソルトに替えます。** `copy` は表をそのまま写すので、ソルトも元と同じです。コピーを空にして元から入れ直すと、§5.6 の劣化が起こりえるためです。引数で渡したソルトも `clear` までです。
+- **負荷率を上げるなら、ソルトは必須です。** 2^17 の表(上限の 9 割まで使用)の要素を、反復順に小さい表へ入れ直し、連続して埋まった区間の最長を数えました(2026-12-18、4 型、`KTypeHashSetTest` の `copyingInIterationOrderDoesNotPileUp`)。ソルトが同じだと、負荷率 1/2 で 127〜488、3/4 で約 15,000 です。ソルトが別なら 28〜49 と 119〜181 です。テストのしきい値 100 は負荷率 1/2 のものなので、負荷率を変えたら測り直します。
+- **`0` の有無は別のフィールドで持ちます。** 表では `0`(`Double` は `+0.0`)が空きの印です。反復では、表の最後の次の位置を `0` の位置として扱います。
+- **コンストラクタの引数は、拡張せずに入る要素数です。** 表の大きさではありません。
+- **`removeIf`、`retainAll` は、要素を配列に写してから消します。** 削除で要素が前に詰まるので、表を走査しながら消すと、見落としや 2 度見が起こるためです。
+- **構造変更の検出は `List` と同じです(§5.3.1)。** 変化のない `add` や `remove` は検出の対象になりません。拡張で順序が変わるので、`ensureCapacity` は対象になります。
+- **持たないもの:** `first`(空きを読み飛ばすので、取り出しながら回すと O(n^2) になる)、`any` や `count` などの高階関数、`trim`。いずれもコンパイルエラーになるだけです。
+
 ### 5.7 TreeSet / TreeMap / TreeMultiset
 
 **内部設計**
@@ -1057,6 +1079,14 @@ class KTypeList { /* KType を使って実装 */ }
 - 値の側では、`map[k]` の戻り値の型を `VTypeOrNull`、キーがないときの値を `V_ZERO` と書く(§4.3)。値の比較は `V_EQ` で、`Double` は全順序になる(§4.4)
 - テスト用のテンプレートでは、`Obj` のキーを `Int` として展開する(値の `Obj` と同じ)
 - `CodegenTest` が、§5.1 から手で書いた一覧と組み合わせを照合する
+
+**Phase 3 の進捗**
+
+| 項目 | 状態 |
+|---|---|
+| `HashSet` | 実装済み(2026-12-17)。Int、Long、Double、Char の 4 型と変換を生成。決めたことは §5.6.1。E2E の `e2e/usage/hashset-all` を足した |
+| `HashMap` | 未着手 |
+| 負荷率とハッシュ関数の実測 | 未着手。今の値は暫定 |
 
 **完了条件**: 差分テストと劣化ケースのテストの通過。HPPC / fastutil との比較。
 

@@ -2,7 +2,23 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: 単純ヒープ 6 クラス、インデックス付きヒープ 6 クラス、配列拡張 4 ファイルを追加)
+## 結果(最新: `HashSet` 4 型を追加)
+
+2026-12-18 に、`HashSet`(`KTypeHashSet.kt`、`KTypeHashSetConversions.kt`)と `HashSupport.kt` を加えて実行した結果です(テストを足した後の 2 回目の実行)。
+
+1 回目の実行で、反復の `slot >= 0` を `> 0` にする変異が `joinToString`、`intersect`、`containsAll` で生き残りました。最初の要素が表のスロット 0 にあるときに全体を読み飛ばす誤りで、テストの不足でした。スロット 0 と最後のスロットの両方に要素を置くテスト(`noSlotIsSkipped`)を足して検出しています。
+
+残りはすべて等価だと確認し、「確認済みの生存変異」の表に足しました。生存変異は、`HashSet` の本体が 4 型とも 5 件、変換が 2 件(`Double` には範囲の変換がない)、`HashSupport.kt` が 1 件です。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 6356 |
+| TIMED_OUT(検出扱い) | 247 |
+| MEMORY_ERROR(検出扱い) | 3 |
+| SURVIVED | 499 |
+| スコア | 92.98%(参考値。ゲートには使わない) |
+
+### `HashSet` を加える前の実行(単純ヒープ 6 クラス、インデックス付きヒープ 6 クラス、配列拡張 4 ファイルを追加)
 
 2026-11-10 に、単純ヒープ(`KTypeMinHeap.kt`)、インデックス付きヒープ(`KTypeIndexedMinHeap.kt`)、配列拡張(`KTypeArrayExtensions.kt`)を加えて実行した結果です(テストを足した後の 2 回目の実行)。
 
@@ -108,3 +124,7 @@
 | `KTypeIndexedMinHeap.kt` | `siftUp` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | 比較の `<` を `<=` に(216 行) | 等しいキーの間の順序だけが変わる。この順序は不定と定めている |
 | `KTypeIndexedMinHeap.kt` | `siftDown` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 3 | 比較の `<` を `<=` に(242、245 行)、子の範囲の `>` を `>=` に(238 行) | `KTypeVTypeMinHeap.kt` の `siftDown` と同じ理由 |
 | `KTypeArrayExtensions.kt` | `nextPermutation` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | 末尾の反転の `lo < hi` を `<=` に(154 行) | 中央の要素を自分自身と交換するだけ |
+| `KTypeHashSet.kt` | `add`、`remove`、`rehash`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(73、88、120、135 行) | `KTypeList` と同じく、`modCount` は変化の有無だけを比較するので等価 |
+| `KTypeHashSet.kt` | `addAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeHashSet::ensureCapacity` | 1 | `addAll(other)` の事前の拡張を消す(164 行) | 続く `add` が必要な分だけ拡張する。変わるのは拡張の回数だけ |
+| `KTypeHashSetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(51 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |
+| `HashSupport.kt` | `nextHashSalt` | `MathMutator` | `Replaced long addition with subtraction` | 1 | ソルトを足す代わりに引く(`HashSupport.kt` の 52 行) | 符号が逆になるだけで、表ごとに違うことは変わらない |
