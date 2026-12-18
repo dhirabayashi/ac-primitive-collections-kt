@@ -215,6 +215,40 @@ class AllocationTest {
     }
 
     @Test
+    fun hashSetWithinCapacity() {
+        val ints = IntHashSet(100)
+        assertReachesZeroAllocation("int hash set") {
+            for (i in 0 until 100) ints.add(i * 7919)
+            for (i in 0 until 100) if (i in ints) sink++
+            ints.forEach { sink += it }
+            for (i in 0 until 50) ints.remove(i * 7919)
+            ints.clear()
+        }
+        val longs = LongHashSet(100)
+        assertReachesZeroAllocation("long hash set") {
+            for (i in 0 until 100) longs += i * 7919L
+            for (i in 0 until 100) longs -= i * 7919L
+        }
+        val doubles = DoubleHashSet(100)
+        assertReachesZeroAllocation("double hash set") {
+            for (i in 0 until 100) if (doubles.add(i * 0.5)) sink++
+            doubles.clear()
+        }
+        val chars = CharHashSet(26)
+        assertReachesZeroAllocation("char hash set") {
+            for (c in "abracadabra") chars.add(c)
+            sink += chars.size
+            chars.clear()
+        }
+    }
+
+    @Test
+    fun forOverHashSet() {
+        val set = intHashSetOf(0, 1, 2, 3, 5, 8, 13)
+        assertReachesZeroAllocation("for in hash set") { for (x in set) sink += x }
+    }
+
+    @Test
     fun heapEqualsDoesNotCopyTheReservedCapacity() {
         val a = IntIntMinHeap()
         val b = IntIntMinHeap()

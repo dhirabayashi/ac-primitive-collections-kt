@@ -39,6 +39,7 @@ inline fun V_NEW_ARRAY(size: Int): VTypeArray = VTypeArray(size)
 inline fun V_CAST(x: VStored): VType = x
 inline fun V_EQ(a: VStored, b: VStored): Boolean = a == b
 inline fun K_HASH(x: KType): Int = x.hashCode()
+inline fun K_HASH_BITS(x: KType): Long = x.toLong()
 inline fun K_TO_SUM(x: KType): K_SUM_TYPE = x.toLong()
 fun K_ARGSORT(list: KTypeList): IntArray = list.argsortBy { it }
 fun K_ARGSORT(array: KTypeArray): IntArray = array.argsortBy { it }

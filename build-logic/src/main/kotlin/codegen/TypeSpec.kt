@@ -31,6 +31,9 @@ private fun numericSum(sumType: String, sumZero: String, toSum: String) = mapOf(
     "K_TO_SUM" to toSum,
 )
 
+/** All the bits that tell two keys apart, for hashing. `hashCode` of a Long folds them, so `(i, i)` packed into one would always collide. */
+private fun hashBits(toLong: String) = mapOf("K_HASH_BITS" to toLong)
+
 /** Only test templates use these: [toInt] converts an element, and [random] makes any element from a `Random`. */
 private fun testMacros(toInt: String, random: String) = mapOf("K_TO_INT" to toInt, "K_RANDOM" to random)
 
@@ -55,6 +58,7 @@ private val objKey = TypeSpec(
     mapOf(
         "K_EQ" to "(\$0 == \$1)",
         "K_HASH" to "\$0.hashCode()",
+        "K_HASH_BITS" to "\$0.hashCode().toLong()",
         "K_NEW_ARRAY" to "arrayOfNulls<Any?>(\$0)",
         "K_CAST" to "(\$0 as K)",
         "K_NULL" to "null",
@@ -67,17 +71,17 @@ private val objKey = TypeSpec(
 val TYPE_SPECS: Map<String, TypeSpec> = listOf(
     primitiveKey(
         "Int", "0", setOf("K_NUMERIC", "K_INTEGRAL", "K_HAS_RANGE", "K_INT"),
-        comparableOperators + numericSum("Long", "0L", "\$0.toLong()") + ("K_ARGSORT" to "\$0.argsortBy { it }") + testMacros("\$0", "\$0.nextInt()"),
+        comparableOperators + numericSum("Long", "0L", "\$0.toLong()") + ("K_ARGSORT" to "\$0.argsortBy { it }") + testMacros("\$0", "\$0.nextInt()") + hashBits("\$0.toLong()"),
     ),
     primitiveKey(
         "Long", "0L", setOf("K_NUMERIC", "K_INTEGRAL", "K_HAS_RANGE"),
-        comparableOperators + numericSum("Long", "0L", "\$0") + ("K_ARGSORT" to "\$0.argsortByLong { it }") + testMacros("\$0.toInt()", "\$0.nextLong()"),
+        comparableOperators + numericSum("Long", "0L", "\$0") + ("K_ARGSORT" to "\$0.argsortByLong { it }") + testMacros("\$0.toInt()", "\$0.nextLong()") + hashBits("\$0"),
     ),
     primitiveKey(
         "Double", "0.0", setOf("K_NUMERIC", "K_FLOATING"),
-        totalOrderOperators + numericSum("Double", "0.0", "\$0") + ("K_ARGSORT" to "\$0.argsortByDouble { it }") + testMacros("\$0.toInt()", "Double.fromBits(\$0.nextLong())"),
+        totalOrderOperators + numericSum("Double", "0.0", "\$0") + ("K_ARGSORT" to "\$0.argsortByDouble { it }") + testMacros("\$0.toInt()", "Double.fromBits(\$0.nextLong())") + hashBits("\$0.toBits()"),
     ),
-    primitiveKey("Char", "'\\u0000'", setOf("K_HAS_RANGE"), comparableOperators + ("K_ARGSORT" to "\$0.argsortBy { it.code }") + testMacros("\$0.code", "\$0.nextInt().toChar()")),
+    primitiveKey("Char", "'\\u0000'", setOf("K_HAS_RANGE"), comparableOperators + ("K_ARGSORT" to "\$0.argsortBy { it.code }") + testMacros("\$0.code", "\$0.nextInt().toChar()") + hashBits("\$0.code.toLong()")),
     objKey,
 ).associateBy { it.name }
 

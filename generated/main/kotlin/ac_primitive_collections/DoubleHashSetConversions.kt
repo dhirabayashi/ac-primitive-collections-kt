@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: CC0-1.0
+// Generated from templates/KTypeHashSetConversions.kt. Do not edit; run ./gradlew generateSources.
+// Created with generative AI. AtCoder's rules require the reference URL when you copy this
+// into a contest submission: https://github.com/dhirabayashi/ac-primitive-collections-kt
+package ac_primitive_collections
+
+/** Copies into a standard set, in no particular order. The elements box. */
+@BoxingApi
+fun DoubleHashSet.toSet(): Set<Double> = toMutableSet()
+
+/** Copies into a standard mutable set, in no particular order. The elements box. */
+@BoxingApi
+fun DoubleHashSet.toMutableSet(): MutableSet<Double> {
+    val result = HashSet<Double>()
+    forEach { result.add(it) }
+    return result
+}
+
+/** Copies from a standard collection. Reading the elements unboxes them. */
+@BoxingApi
+fun Iterable<Double>.toDoubleHashSet(): DoubleHashSet {
+    val result = DoubleHashSet()
+    result.addAll(this)
+    return result
+}
+
+/** Adds from a standard collection. Reading the elements unboxes them. Returns whether the set changed. */
+@BoxingApi
+fun DoubleHashSet.addAll(values: Iterable<Double>): Boolean {
+    val before = size
+    for (value in values) add(value)
+    return size != before
+}
+
+fun DoubleArray.toDoubleHashSet(): DoubleHashSet {
+    val result = DoubleHashSet(size)
+    result.addAll(this)
+    return result
+}
+
