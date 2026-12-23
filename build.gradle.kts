@@ -136,6 +136,7 @@ pitest {
         "firstOrElse", "lastOrElse", "sortBy", "sortByLong", "sortByDouble", "argsortBy", "argsortByLong", "argsortByDouble",
         "IntList", "LongList", "DoubleList", "CharList", "buildIntList", "buildLongList", "buildDoubleList", "buildCharList",
         "mapToInt", "mapToLong", "mapToDouble", "mapToChar", "forEachUnordered",
+        "getOrElse", "getOrPut", "merge", "update", "forEachKey", "forEachValue",
     )
     threads = Runtime.getRuntime().availableProcessors()
     outputFormats = setOf("HTML", "XML")

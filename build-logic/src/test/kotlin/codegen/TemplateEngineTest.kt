@@ -117,7 +117,7 @@ class TemplateEngineTest {
     @Test
     fun testTemplatesUseAConcreteTypeForGenericKeys() {
         assertEquals(
-            "class ObjIntHashMapTest { val h = ObjIntHashMap<Int>(); val k: Int = 1.toInt(); val a = IntArray(1); val r = random.nextInt() }",
+            "class ObjIntHashMapTest { val h = ObjIntHashMap<Int?>(); val k: Int = 1.toInt(); val a = IntArray(1); val r = random.nextInt() }",
             TemplateEngine.expand(
                 "class KTypeVTypeHashMapTest { val h = KTypeVTypeHashMap(); val k: KType = 1.toKType(); val a = KTypeArray(1); val r = K_RANDOM(random) }",
                 TEST_TYPE_SPECS.getValue("Obj"),

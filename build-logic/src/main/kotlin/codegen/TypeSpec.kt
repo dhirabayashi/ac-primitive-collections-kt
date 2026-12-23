@@ -58,7 +58,8 @@ private val objKey = TypeSpec(
     mapOf(
         "K_EQ" to "(\$0 == \$1)",
         "K_HASH" to "\$0.hashCode()",
-        "K_HASH_BITS" to "\$0.hashCode().toLong()",
+        // A table holds only keys other than null, which has a slot of its own, so the hash skips the null check.
+        "K_HASH_BITS" to "\$0!!.hashCode().toLong()",
         "K_NEW_ARRAY" to "arrayOfNulls<Any?>(\$0)",
         "K_CAST" to "(\$0 as K)",
         "K_NULL" to "null",
@@ -85,13 +86,16 @@ val TYPE_SPECS: Map<String, TypeSpec> = listOf(
     objKey,
 ).associateBy { it.name }
 
-/** The same, for test templates: an Obj key is tested with `K = Int` so that the test bodies stay shared. */
+/**
+ * The same, for test templates: an Obj key is tested with `K = Int?` so that the test bodies stay shared. Elements
+ * are still written as `Int`, and `K_ZERO` becomes `null`, which takes the path of the key that the table cannot hold.
+ */
 val TEST_TYPE_SPECS: Map<String, TypeSpec> = TYPE_SPECS + (
     OBJ to objKey.copy(
         macros = objKey.macros + testMacros("\$0", "\$0.nextInt()"),
         words = emptyMap(),
         tokenName = "Int",
-        testClassTypeArgument = "<Int>",
+        testClassTypeArgument = "<Int?>",
     )
 )
 
@@ -108,9 +112,9 @@ data class ValueSpec(
 }
 
 // Zero and equality come from the key side, so that Double values follow the same total order as Double keys.
-private fun primitiveValue(name: String) = ValueSpec(
+private fun primitiveValue(name: String, flags: Set<String> = emptySet()) = ValueSpec(
     name,
-    emptySet(),
+    flags,
     mapOf(
         "V_NEW_ARRAY" to "${name}Array(\$0)",
         "V_CAST" to "\$0",
@@ -131,7 +135,7 @@ private val objValue = ValueSpec(
 fun conversionTarget(typeName: String): ValueSpec = primitiveValue(typeName)
 
 /** Every value type that docs/PLAN.md section 5.1 plans for. [Codegen.PAIRS] selects the active ones. */
-val VALUE_SPECS: Map<String, ValueSpec> = listOf(primitiveValue("Int"), primitiveValue("Long"), primitiveValue("Double"), objValue).associateBy { it.name }
+val VALUE_SPECS: Map<String, ValueSpec> = listOf(primitiveValue("Int"), primitiveValue("Long"), primitiveValue("Double", setOf("V_FLOATING")), objValue).associateBy { it.name }
 
 /** The same, for test templates: an Obj value is tested with `V = Int` so that the test bodies stay shared. */
 val TEST_VALUE_SPECS: Map<String, ValueSpec> = VALUE_SPECS + (

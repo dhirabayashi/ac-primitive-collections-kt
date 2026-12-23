@@ -1,0 +1,22 @@
+brown=1 dog=1 end=1 fox=1 jumps=1 lazy=1 over=1 quick=1 the=3
+9 3 0 false
+3
+4 25 1 0 true true
+-1 -2 90 90
+false true false 91
+50 5 31 -1
+true false -1 100
+true 4
+15417
+0 1 2 3 9 / 4 25 31 50 91
+true 2 25 4
+{5=6} {}
+3 20 2 false true true
+2 20 false
+3 true true
+0 true 3 true
+3 1.0 2.0 3.5 true
+4 4 2 1 0 4
+[3, 6, 9] [1, 4, 7, 10] [2, 5, 8] null
+big zero null none
+150000 1 0 22500000000

@@ -42,6 +42,8 @@ class CodegenTest {
     private val dequeTests = elementTypes.flatMap { listOf("${it}DequeDifferentialTest", "${it}DequeTest") }
     private val hashSets = elementTypes.flatMap { listOf("${it}HashSet", "${it}HashSetConversions") }
     private val hashSetTests = elementTypes.flatMap { listOf("${it}HashSetDifferentialTest", "${it}HashSetTest") }
+    private val hashMapFiles = hashMaps.flatMap { listOf(it, "${it}Conversions") }
+    private val hashMapTests = hashMaps.flatMap { listOf("${it}DifferentialTest", "${it}Test") }
     private val arrays = elementTypes.map { "${it}ArrayExtensions" }
 
     // Section 5.1 leaves Char out of the heaps.
@@ -56,13 +58,13 @@ class CodegenTest {
 
     @Test
     fun generatesExactlyThePlannedLibraryFiles() {
-        assertEquals((pairHeaps + lists + conversions + deques + hashSets + arrays + heaps).toSet(), names(main))
+        assertEquals((pairHeaps + lists + conversions + deques + hashSets + hashMapFiles + arrays + heaps).toSet(), names(main))
     }
 
     @Test
     fun generatesExactlyThePlannedTestFiles() {
         assertEquals(
-            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + (arrays + heaps).map { it + "Test" }).toSet(),
+            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + hashMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
             names(test),
         )
     }
@@ -73,7 +75,9 @@ class CodegenTest {
     private fun generateFrom(vararg templateNames: String): Map<String, String> {
         val dir = Files.createTempDirectory("codegen").toFile()
         try {
+            // REUSE-IgnoreStart
             for (name in templateNames) dir.resolve("$name.kt").writeText("// SPDX-License-Identifier: CC0-1.0\nclass $name/*<K, V>*/\n")
+            // REUSE-IgnoreEnd
             return Codegen.generate(dir)
         } finally {
             dir.deleteRecursively()

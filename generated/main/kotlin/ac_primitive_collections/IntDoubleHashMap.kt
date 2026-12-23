@@ -1,0 +1,461 @@
+// SPDX-License-Identifier: CC0-1.0
+// Generated from templates/KTypeVTypeHashMap.kt. Do not edit; run ./gradlew generateSources.
+// Created with generative AI. AtCoder's rules require the reference URL when you copy this
+// into a contest submission: https://github.com/dhirabayashi/ac-primitive-collections-kt
+package ac_primitive_collections
+
+/**
+ * A hash map from Int to Double that never boxes. Replaces `HashMap<Int, Double>`.
+ *
+ * `map[key]` returns
+ * `0.0`
+ * for a missing key and adds nothing, so it cannot tell a missing key from one that maps to that value. Use
+ * `key in map` or [findSlot] where that matters. `map[key] += x` searches twice; [addTo] searches once.
+ *
+ * The iteration order is unspecified.
+ *
+ * `m + other` copies the whole map. Declare the map with `val`, because `m += other` and `m -= key` on a `var` are
+ * ambiguous between `plus` and `plusAssign`, and between `minus` and `minusAssign`.
+ *
+ * The constructor argument is a number of entries to reserve room for: `IntDoubleHashMap(3)` is empty.
+ */
+@Suppress("UNCHECKED_CAST")
+class IntDoubleHashMap private constructor(
+    /** Open addressing with linear probing. The size is a power of two, and `0` marks an empty slot. */
+    @JvmField internal var keys: IntArray,
+    /** One longer than [keys]: the last slot holds the value of `0`, which [keys] cannot. */
+    @JvmField internal var values: DoubleArray,
+    @JvmField internal var hasZero: Boolean,
+    private var length: Int,
+    private var salt: Long,
+) {
+    /** Counts changes to the keys, so that iteration can fail instead of skipping or repeating entries. */
+    @JvmField
+    @PublishedApi
+    internal var modCount: Int = 0
+
+    constructor(initialCapacity: Int = DEFAULT_CAPACITY) : this(initialCapacity, nextHashSalt())
+
+    /** [salt] decides where the keys go, until [clear]. Pass one only to get away from keys made to collide. */
+    constructor(initialCapacity: Int, salt: Long) : this(
+        IntArray(hashTableSize(checkHashInitialCapacity(initialCapacity).toLong())),
+        DoubleArray(hashTableSize(initialCapacity.toLong()) + 1),
+        false,
+        0,
+        salt,
+    )
+
+    val size: Int get() = length
+
+    fun isEmpty(): Boolean = length == 0
+    fun isNotEmpty(): Boolean = length != 0
+
+    private fun homeOf(key: Int, mask: Int): Int = hashSlot(key.toLong(), salt, mask)
+
+    /**
+     * Returns the slot of [key], for [keyAt], [valueAt], and [setValueAt], or a negative number if the map does not
+     * hold it. A slot stays valid until the keys change: setting the value of a key that is there does not move any.
+     */
+    fun findSlot(key: Int): Int {
+        val k = keys
+        if ((key == 0)) return if (hasZero) k.size else k.size.inv()
+        val mask = k.size - 1
+        var i = homeOf(key, mask)
+        while (true) {
+            val x = k[i]
+            // The negative result is also where the key would go, for insertAt.
+            if ((x == 0)) return i.inv()
+            if ((x == key)) return i
+            i = (i + 1) and mask
+        }
+    }
+
+    fun keyAt(slot: Int): Int = if (slot == keys.size) 0 else keys[slot]
+
+    fun valueAt(slot: Int): Double = values[slot]
+
+    fun setValueAt(slot: Int, value: Double) {
+        values[slot] = value
+    }
+
+    operator fun contains(key: Int): Boolean = findSlot(key) >= 0
+
+    fun containsKey(key: Int): Boolean = findSlot(key) >= 0
+
+    fun containsValue(value: Double): Boolean {
+        forEachValue { if ((it.compareTo(value) == 0)) return true }
+        return false
+    }
+
+    /**
+     * Returns `0.0` if the map does not hold [key].
+     */
+    operator fun get(key: Int): Double {
+        val slot = findSlot(key)
+        return if (slot >= 0) values[slot] else 0.0
+    }
+
+    fun getOrDefault(key: Int, defaultValue: Double): Double {
+        val slot = findSlot(key)
+        return if (slot >= 0) values[slot] else defaultValue
+    }
+
+    inline fun getOrElse(key: Int, defaultValue: () -> Double): Double {
+        val slot = findSlot(key)
+        return if (slot >= 0) valueAt(slot) else defaultValue()
+    }
+
+    /**
+     * Adds the value from [defaultValue] if [key] is missing.
+     * Changing the keys from [defaultValue] throws `ConcurrentModificationException`.
+     */
+    inline fun getOrPut(key: Int, defaultValue: () -> Double): Double {
+        val slot = findSlot(key)
+        if (slot >= 0) return valueAt(slot)
+        val expected = modCount
+        val value = defaultValue()
+        if (modCount != expected) throwConcurrentModification()
+        insertAt(slot.inv(), key, value)
+        return value
+    }
+
+    operator fun set(key: Int, value: Double) {
+        val slot = findSlot(key)
+        if (slot >= 0) setValueAt(slot, value) else insertAt(slot.inv(), key, value)
+    }
+
+    /** Puts [key], which is missing, at [free], the result of [findSlot] inverted. Grows the table first if it is full. */
+    @PublishedApi
+    internal fun insertAt(free: Int, key: Int, value: Double) {
+        if (free == keys.size) {
+            hasZero = true
+            values[free] = value
+        } else {
+            var slot = free
+            if (length >= maxHashElements(keys.size)) {
+                rehash(hashTableSize(length + 1L))
+                slot = findSlot(key).inv()
+            }
+            keys[slot] = key
+            values[slot] = value
+        }
+        length++
+        modCount++
+    }
+
+    /** Returns whether [key] was missing, and only then puts [value]. */
+    fun putIfAbsent(key: Int, value: Double): Boolean {
+        val slot = findSlot(key)
+        if (slot >= 0) return false
+        insertAt(slot.inv(), key, value)
+        return true
+    }
+
+    /** Returns whether the map holds [key], and only then puts [value]. */
+    fun replace(key: Int, value: Double): Boolean {
+        val slot = findSlot(key)
+        if (slot < 0) return false
+        values[slot] = value
+        return true
+    }
+
+    /** Adds [delta] to the value of [key], or puts `0.0 + delta`, as `map[key] += delta` does. Returns the new value. */
+    fun addTo(key: Int, delta: Double): Double {
+        val slot = findSlot(key)
+        if (slot < 0) {
+            val sum = 0.0 + delta
+            insertAt(slot.inv(), key, sum)
+            return sum
+        }
+        val sum = values[slot] + delta
+        values[slot] = sum
+        return sum
+    }
+
+    /**
+     * Puts [value] if [key] is missing, and otherwise the result of [remapping] on the old value and [value], as
+     * `MutableMap.merge` does. Returns the new value. Changing the map from [remapping] throws `ConcurrentModificationException`.
+     */
+    inline fun merge(key: Int, value: Double, remapping: (old: Double, value: Double) -> Double): Double {
+        val slot = findSlot(key)
+        if (slot < 0) {
+            insertAt(slot.inv(), key, value)
+            return value
+        }
+        val expected = modCount
+        val merged = remapping(valueAt(slot), value)
+        if (modCount != expected) throwConcurrentModification()
+        setValueAt(slot, merged)
+        return merged
+    }
+
+    /**
+     * Puts the result of [transform] on the value of [key], which is what `map[key]` returns, so a missing key
+     * gets the value too. Returns the new value. Changing the map from [transform] throws `ConcurrentModificationException`.
+     */
+    inline fun update(key: Int, transform: (old: Double) -> Double): Double {
+        val slot = findSlot(key)
+        val expected = modCount
+        val updated = transform(if (slot >= 0) valueAt(slot) else 0.0)
+        if (modCount != expected) throwConcurrentModification()
+        if (slot >= 0) setValueAt(slot, updated) else insertAt(slot.inv(), key, updated)
+        return updated
+    }
+
+    /** Returns whether the map held [key]. */
+    fun remove(key: Int): Boolean {
+        val slot = findSlot(key)
+        if (slot < 0) return false
+        removeAt(slot)
+        return true
+    }
+
+    /** Removes [key] and returns its value, or returns [defaultValue] if the map does not hold it. */
+    fun removeOrDefault(key: Int, defaultValue: Double): Double {
+        val slot = findSlot(key)
+        if (slot < 0) return defaultValue
+        val value = values[slot]
+        removeAt(slot)
+        return value
+    }
+
+    @PublishedApi
+    internal fun removeAt(slot: Int) {
+        if (slot == keys.size) {
+            hasZero = false
+        } else {
+            closeGap(slot)
+        }
+        length--
+        modCount++
+    }
+
+    /** Moves later entries of the same run back, so that no search stops early at [slot]. */
+    private fun closeGap(slot: Int) {
+        val k = keys
+        val v = values
+        val mask = k.size - 1
+        var gap = slot
+        var i = (gap + 1) and mask
+        while (!(k[i] == 0)) {
+            // The entry may move only if its home is not after the gap.
+            if (((i - homeOf(k[i], mask)) and mask) >= ((i - gap) and mask)) {
+                k[gap] = k[i]
+                v[gap] = v[i]
+                gap = i
+            }
+            i = (i + 1) and mask
+        }
+        k[gap] = 0
+    }
+
+    private fun rehash(newSize: Int) {
+        val oldKeys = keys
+        val oldValues = values
+        val mask = newSize - 1
+        val k = IntArray(newSize)
+        val v = DoubleArray(newSize + 1)
+        v[newSize] = oldValues[oldKeys.size]
+        var j = 0
+        while (j < oldKeys.size) {
+            val x = oldKeys[j]
+            if (!(x == 0)) {
+                var i = homeOf(x, mask)
+                while (!(k[i] == 0)) i = (i + 1) and mask
+                k[i] = x
+                v[i] = oldValues[j]
+            }
+            j++
+        }
+        keys = k
+        values = v
+        modCount++
+    }
+
+    /** Makes room for [minCapacity] entries in total. */
+    fun ensureCapacity(minCapacity: Int) {
+        if (minCapacity > maxHashElements(keys.size)) rehash(hashTableSize(minCapacity.toLong()))
+    }
+
+    /** Keeps the capacity, so this takes time in proportion to it and not to [size]. */
+    fun clear() {
+        keys.fill(0)
+        hasZero = false
+        length = 0
+        // A copy shares its salt with the original, and filling it from the original again would be slow.
+        salt = nextHashSalt()
+        modCount++
+    }
+
+    /** Puts every entry of [other]. Its values win. */
+    fun putAll(other: IntDoubleHashMap) {
+        ensureCapacity(other.length)
+        other.forEach { key, value -> set(key, value) }
+    }
+
+    operator fun plusAssign(other: IntDoubleHashMap) {
+        putAll(other)
+    }
+
+    operator fun minusAssign(key: Int) {
+        remove(key)
+    }
+
+    /** Returns a new map with the entries of both. The values of [other] win. */
+    operator fun plus(other: IntDoubleHashMap): IntDoubleHashMap {
+        val result = copy()
+        result.putAll(other)
+        return result
+    }
+
+    /** Returns a new map without [key]. */
+    operator fun minus(key: Int): IntDoubleHashMap {
+        val result = copy()
+        result.remove(key)
+        return result
+    }
+
+    /**
+     * Removes the entries that match. Goes over a copy, because a removal moves later keys back. Returns whether the
+     * map changed.
+     */
+    inline fun removeIf(predicate: (key: Int, value: Double) -> Boolean): Boolean {
+        val before = size
+        copy().forEachKey { key ->
+            val slot = findSlot(key)
+            val expected = modCount
+            val matches = predicate(key, valueAt(slot))
+            if (modCount != expected) throwConcurrentModification()
+            if (matches) removeAt(slot)
+        }
+        return size != before
+    }
+
+    /** Returns the next slot in use after [slot], or -1. Start with -1. The slot past the table stands for `0`. */
+    @PublishedApi
+    internal fun nextSlot(slot: Int): Int {
+        val k = keys
+        var i = slot + 1
+        while (i < k.size) {
+            if (!(k[i] == 0)) return i
+            i++
+        }
+        return if (i == k.size && hasZero) i else -1
+    }
+
+    /** Visits every entry in no particular order. Adding or removing keys from [action] throws `ConcurrentModificationException`. */
+    inline fun forEach(action: (key: Int, value: Double) -> Unit) {
+        val expected = modCount
+        var slot = nextSlot(-1)
+        while (slot >= 0) {
+            action(keyAt(slot), valueAt(slot))
+            if (modCount != expected) throwConcurrentModification()
+            slot = nextSlot(slot)
+        }
+    }
+
+    inline fun forEachKey(action: (key: Int) -> Unit) {
+        val expected = modCount
+        var slot = nextSlot(-1)
+        while (slot >= 0) {
+            action(keyAt(slot))
+            if (modCount != expected) throwConcurrentModification()
+            slot = nextSlot(slot)
+        }
+    }
+
+    inline fun forEachValue(action: (value: Double) -> Unit) {
+        val expected = modCount
+        var slot = nextSlot(-1)
+        while (slot >= 0) {
+            action(valueAt(slot))
+            if (modCount != expected) throwConcurrentModification()
+            slot = nextSlot(slot)
+        }
+    }
+
+    /**
+     * For `for ((key, value) in map)`. Every step returns the same [Cursor], so an entry kept past its step changes.
+     * Fails fast if keys are added or removed, at the next step: [Cursor.key] and [Cursor.value] read after such a
+     * change, in the same step, may give another entry. Destructuring reads both at the start of the step. Prefer [forEach] where the first run's allocation matters.
+     */
+    operator fun iterator(): Cursor = Cursor()
+
+    inner class Cursor internal constructor() {
+        private val expected = modCount
+        private var upcoming = nextSlot(-1)
+        private var current = -1
+
+        /** Checks at the end, where a change on the last entry would otherwise look like a finished loop. */
+        operator fun hasNext(): Boolean {
+            if (upcoming >= 0) return true
+            if (modCount != expected) throwConcurrentModification()
+            return false
+        }
+
+        operator fun next(): Cursor {
+            if (modCount != expected) throwConcurrentModification()
+            if (upcoming < 0) throwEmpty()
+            current = upcoming
+            upcoming = nextSlot(current)
+            return this
+        }
+
+        val key: Int get() = keyAt(current)
+        val value: Double get() = valueAt(current)
+
+        operator fun component1(): Int = keyAt(current)
+        operator fun component2(): Double = valueAt(current)
+    }
+
+    /** Returns the keys in no particular order. */
+    fun keysToArray(): IntArray {
+        val result = IntArray(length)
+        var i = 0
+        forEachKey { result[i++] = it }
+        return result
+    }
+
+    /** Returns the values in the same order as [keysToArray]. */
+    fun valuesToArray(): DoubleArray {
+        val result = DoubleArray(length)
+        var i = 0
+        forEachValue { result[i++] = it }
+        return result
+    }
+
+    /** Keeps the capacity, as `IntList.copy` does. */
+    fun copy(): IntDoubleHashMap = IntDoubleHashMap(keys.copyOf(), values.copyOf(), hasZero, length, salt)
+
+    /** Lists the entries as `{key=value, ...}`, the same as a standard map, in no particular order. */
+    override fun toString(): String {
+        val builder = StringBuilder("{")
+        var first = true
+        forEach { key, value ->
+            if (!first) builder.append(", ")
+            first = false
+            builder.append(key).append('=').append(value)
+        }
+        return builder.append('}').toString()
+    }
+
+    /** Only another IntDoubleHashMap can be equal. Use `toMap()` to compare with a `Map`. */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is IntDoubleHashMap || length != other.length) return false
+        // Keys and values compare with `equals`, so the type arguments of the other map do not matter.
+        val that = other as IntDoubleHashMap
+        forEach { key, value ->
+            val slot = that.findSlot(key)
+            if (slot < 0 || !(that.values[slot].compareTo(value) == 0)) return false
+        }
+        return true
+    }
+
+    /** Matches `Map.hashCode`. */
+    override fun hashCode(): Int {
+        var result = 0
+        forEach { key, value -> result += key.hashCode() xor value.hashCode() }
+        return result
+    }
+}
