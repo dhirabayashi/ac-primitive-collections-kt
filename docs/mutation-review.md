@@ -2,7 +2,26 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `HashSet` 4 型を追加)
+## 結果(最新: `HashMap` 19 クラスを追加)
+
+2026-12-22 に、`HashMap`(`KTypeVTypeHashMap.kt`、`KTypeVTypeHashMapConversions.kt`)を加えて実行した結果です(テストを足した後の 2 回目の実行)。
+
+1 回目の実行で、次の 2 件はテストの不足だったので、テストを足して検出しています。
+
+- `isNotEmpty` が常に `true` を返す変異: 空のマップで `isNotEmpty()` を確かめていなかった
+- `containsKey` の `>= 0` を `> 0` にする変異(19 クラス中 15 クラスで生存): キーが表のスロット 0 にあるときの `containsKey` を確かめていなかった。`noSlotIsSkipped` で、スロットを返す探索をすべてスロット 0 でも確かめるようにし、差分テストでも `isNotEmpty` と `containsKey` をモデルと比べるようにした
+
+残りはすべて等価だと確認し、「確認済みの生存変異」の表に足しました。生存変異は、`HashMap` の本体が 19 クラスとも 5 件、変換が 0 件です。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 9352 |
+| TIMED_OUT(検出扱い) | 428 |
+| MEMORY_ERROR(検出扱い) | 2 |
+| SURVIVED | 585 |
+| スコア | 94.36%(参考値。ゲートには使わない) |
+
+### `HashMap` を加える前の実行(`HashSet` 4 型を追加)
 
 2026-12-18 に、`HashSet`(`KTypeHashSet.kt`、`KTypeHashSetConversions.kt`)と `HashSupport.kt` を加えて実行した結果です(テストを足した後の 2 回目の実行)。
 
@@ -128,3 +147,5 @@
 | `KTypeHashSet.kt` | `addAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeHashSet::ensureCapacity` | 1 | `addAll(other)` の事前の拡張を消す(164 行) | 続く `add` が必要な分だけ拡張する。変わるのは拡張の回数だけ |
 | `KTypeHashSetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(51 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |
 | `HashSupport.kt` | `nextHashSalt` | `MathMutator` | `Replaced long addition with subtraction` | 1 | ソルトを足す代わりに引く(`HashSupport.kt` の 52 行) | 符号が逆になるだけで、表ごとに違うことは変わらない |
+| `KTypeVTypeHashMap.kt` | `insertAt`、`removeAt`、`rehash`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(143、230、272、287 行) | `KTypeHashSet.kt` と同じく、`modCount` は変化の有無だけを比較するので等価 |
+| `KTypeVTypeHashMap.kt` | `putAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeVTypeHashMap::ensureCapacity` | 1 | `putAll(other)` の事前の拡張を消す(292 行) | 続く `set` が必要な分だけ拡張する。変わるのは拡張の回数だけ |

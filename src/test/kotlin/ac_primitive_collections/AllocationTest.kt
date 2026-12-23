@@ -249,6 +249,51 @@ class AllocationTest {
     }
 
     @Test
+    fun hashMapWithinCapacity() {
+        val ints = IntIntHashMap(100)
+        assertReachesZeroAllocation("int int hash map") {
+            for (i in 0 until 100) ints[i * 7919] = i
+            for (i in 0 until 100) sink += ints[i * 7919] + ints.addTo(i, 1)
+            for (i in 0 until 100) ints[i]++
+            ints.forEach { k, v -> sink += k + v }
+            for (i in 0 until 50) ints.remove(i * 7919)
+            sink += ints.getOrPut(-1) { 3 } + ints.merge(-1, 1) { a, b -> a + b } + ints.update(-2) { it + 1 }
+            ints.clear()
+        }
+        val longs = LongDoubleHashMap(100)
+        assertReachesZeroAllocation("long double hash map") {
+            for (i in 0 until 100) longs[i * 7919L] = i * 0.5
+            for (i in 0 until 100) if (longs.removeOrDefault(i * 7919L, -1.0) >= 0.0) sink++
+        }
+        val chars = CharLongHashMap(26)
+        assertReachesZeroAllocation("char long hash map") {
+            for (c in "abracadabra") chars.addTo(c, 1L)
+            chars.forEachValue { sink += it }
+            chars.clear()
+        }
+        val objects = ObjIntHashMap<String>(10)
+        val words = arrayOf("a", "b", "c", "a")
+        assertReachesZeroAllocation("obj int hash map") {
+            for (w in words) objects.addTo(w, 1)
+            sink += objects["a"]
+            objects.clear()
+        }
+        val values = IntObjHashMap<String>(10)
+        assertReachesZeroAllocation("int obj hash map") {
+            for (i in 0 until 4) values[i] = words[i]
+            sink += values[1]!!.length + values.getOrDefault(9, "").length
+            values.clear()
+        }
+    }
+
+    @Test
+    fun forOverHashMap() {
+        val map = IntLongHashMap()
+        for (i in 0 until 10) map[i * 3] = i.toLong()
+        assertReachesZeroAllocation("for in hash map") { for ((k, v) in map) sink += k + v }
+    }
+
+    @Test
     fun heapEqualsDoesNotCopyTheReservedCapacity() {
         val a = IntIntMinHeap()
         val b = IntIntMinHeap()

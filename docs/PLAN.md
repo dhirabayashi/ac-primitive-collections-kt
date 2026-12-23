@@ -562,6 +562,34 @@ while (queue.isNotEmpty()) {
 - **構造変更の検出は `List` と同じです(§5.3.1)。** 変化のない `add` や `remove` は検出の対象になりません。拡張で順序が変わるので、`ensureCapacity` は対象になります。
 - **持たないもの:** `first`(空きを読み飛ばすので、取り出しながら回すと O(n^2) になる)、`any` や `count` などの高階関数、`trim`。いずれもコンパイルエラーになるだけです。
 
+#### 5.6.2 `HashMap` の実装で決めたこと(2026-12-22)
+
+テンプレートは `templates/KTypeVTypeHashMap.kt` と、標準コレクションとの変換を分けた `templates/KTypeVTypeHashMapConversions.kt` です。§5.1 の 19 クラス(K: Int, Long, Char, Double, Obj × V: Int, Long, Double, Obj。Obj-Obj を除く)を生成します。表の方式、ハッシュ関数、ソルト、負荷率(暫定で 1/2)、`clear` でソルトを替えることは `HashSet`(§5.6.1)と同じで、`HashSupport.kt` を共有します。
+
+| 分類 | 操作 |
+|---|---|
+| 基本 | `m[k]`(ないときは §4.3 のゼロ値)、`m[k] = v`、`getOrDefault`、`getOrElse {}`、`getOrPut {}`、`k in m`、`containsKey`、`containsValue`、`size`、`isEmpty`、`isNotEmpty`、`clear`、`ensureCapacity` |
+| 更新 | `addTo(k, delta)`(値が数値のときだけ。新しい値を返す)、`merge(k, v) { old, v -> }`、`update(k) { old -> }`(どちらも新しい値を返す)、`putIfAbsent`、`replace`(どちらも変化の有無を返す) |
+| 削除 | `remove`(変化の有無を返す)、`removeOrDefault`、`removeIf { k, v -> }`、`m -= k` |
+| まとめて | `putAll`、`m += other`、`m + other`(同じキーは右側が優先)、`m - k` |
+| 反復 | `forEach { k, v -> }`、`forEachKey`、`forEachValue`、`for ((k, v) in m)`、`keysToArray`(キーが `Obj` 以外)、`valuesToArray`(値が `Obj` 以外。`keysToArray` と同じ順) |
+| カーソル | `findSlot`(ないときは負の値)、`keyAt`、`valueAt`、`setValueAt` |
+| その他 | `copy`、`equals`、`hashCode`(`Map.hashCode` と同じ値)、`toString`(`{1=2}`)、`toMap`、`toMutableMap`、`Map<Int, Int>.toIntIntHashMap()`、`putAll(Map)` |
+| 生成 | `IntIntHashMap(capacity)`、`IntIntHashMap(capacity, salt)`。`Obj` は `ObjIntHashMap<String>()`、`IntObjHashMap<IntList>()` の形 |
+
+- **キー `0` の値は、値の配列の最後に置きます。** 値の配列は表より 1 つ長く、キー `0` のスロットの番号は表の大きさと同じです。`findSlot` の結果は、キー `0` でも `keyAt`、`valueAt`、`setValueAt` にそのまま渡せます。
+- **`Obj` のキーは `null` を空きの印にします。** `null` のキーは、キー `0` と同じく別に持ちます。比較は `equals`、ハッシュは `hashCode()` から計算します。
+- **構造変更の検出は、キーの追加、削除、拡張だけが対象です。** あるキーの値を変えても検出しないので、反復中の `m[k] = v + 1` や `setValueAt` は使えます。`java.util.HashMap` と同じです。
+- **ラムダを受ける更新では、ラムダの中でキーを足したり消したりすると例外になります。** `getOrPut`、`merge`、`update` は先に探したスロットに書き込むので、ラムダの中でキーが動くと誤った位置に書くためです。`java.util.HashMap` の `computeIfAbsent` と同じ扱いです。値だけを変えるのは構いません。
+- **値が `Obj` のときの `getOrPut` は、値が `null` のキーを、ないキーと同じに扱います。** Kotlin の `MutableMap.getOrPut` と同じで、標準から書き換えても結果が変わらないようにするためです。値が数値のときは、入っている値をそのまま返します。
+- **`for (e in m)` で回しているあいだにキーが動くと、例外は次の段で出ます。** それまでの `e.key` と `e.value` は、別のエントリを読むことがあります。KDoc に書きました。`for ((k, v) in m)` は段の初めに両方を読むので、影響を受けません。読むたびに確かめる方式は、比較が増えるので採りませんでした。
+- **`update` は、ないキーにもゼロ値(`m[k]` と同じ値)を渡して書き込みます。** `m.update(k) { it + 1 }` は、`m[k] += 1` を 1 回の探索で行います。`compute` は作りません。削除を表す `null` を返すには、戻り値が `Int?` になってボクシングするためです。
+- **`addTo` は、ないキーに `0 + delta` を入れます。** `m[k] += delta` と同じ結果にするためです。`delta` そのものと違うのは、`Double` の `-0.0` だけです。
+- **`removeIf` は、マップをコピーしてから回します。** 削除で後ろのキーが前に詰まるためです。コピーの手間は表の大きさに比例し、`forEach` と同じ程度です。キーだけを配列に写す内部関数は、配列を返す公開メソッドとして `SourceRulesTest` の `functionsThatReturnArraysDeclareItForTheBundler` にかかるので、使いませんでした。
+- **値が `Obj` のときは、削除した位置の参照を消します。** `remove`、`removeIf`、`clear` の後に、表に残った参照が GC を妨げないためです。
+- **持たないもの:** §5.6 の表のうち、`retainIf`(`removeIf` の条件を反転すれば足りる)、`compute`(上記)、`trim`(`HashSet` と同じ)、生成関数(`mapOf(1 to 2)` の形には `Pair` が要る。§4.8)、キーが `Obj` のときの `keysToArray`(`forEachKey` を使う)。どれもコンパイルエラーになるだけです。
+- **テストでは、`Obj` のキーを `Int?` として展開します。** `K_ZERO` が `null` になるので、表に入らないキーの経路もテストとカバレッジの対象になります。値が `Double` のときだけのテストのために、値の型のフラグ `V_FLOATING` を足しました。
+
 ### 5.7 TreeSet / TreeMap / TreeMultiset
 
 **内部設計**
@@ -1077,7 +1105,7 @@ class KTypeList { /* KType を使って実装 */ }
 - 値に `Double`、キーに `Obj` を使える。`Obj` のキーは `Array<Any?>` に入れ、型引数は `<K>` になる。順序がないので、テンプレートが `K_LT` や `K_BEFORE` を使うと展開時にエラーになる
 - テンプレートでは、型引数を `/*<K, V>*/` と書く(参照型のものだけが残る)。キーの配列は `K_NEW_ARRAY`、格納時の型は `KStored`、取り出しは `K_CAST`、参照を消す処理は `#if K_OBJ` と `K_NULL` で書く
 - 値の側では、`map[k]` の戻り値の型を `VTypeOrNull`、キーがないときの値を `V_ZERO` と書く(§4.3)。値の比較は `V_EQ` で、`Double` は全順序になる(§4.4)
-- テスト用のテンプレートでは、`Obj` のキーを `Int` として展開する(値の `Obj` と同じ)
+- テスト用のテンプレートでは、`Obj` のキーを `Int?`、`Obj` の値を `Int` として展開する。キーを `Int?` にするのは、`K_ZERO`(`null`)の経路を通すため(§5.6.2)
 - `CodegenTest` が、§5.1 から手で書いた一覧と組み合わせを照合する
 
 **Phase 3 の進捗**
@@ -1085,8 +1113,16 @@ class KTypeList { /* KType を使って実装 */ }
 | 項目 | 状態 |
 |---|---|
 | `HashSet` | 実装済み(2026-12-17)。Int、Long、Double、Char の 4 型と変換を生成。決めたことは §5.6.1。E2E の `e2e/usage/hashset-all` を足した |
-| `HashMap` | 未着手 |
-| 負荷率とハッシュ関数の実測 | 未着手。今の値は暫定 |
+| `HashMap` | 実装済み(2026-12-22)。§5.1 の 19 クラスと変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.6.2。E2E の `e2e/usage/hashmap-all` を足した。AtCoder への提出は、負荷率とハッシュ関数の実測と合わせて行う |
+| 負荷率とハッシュ関数の実測 | 未着手。今の値は暫定。`HashSet` と `HashMap` は負荷率とハッシュ関数を共有するので、AtCoder での計測は両方をまとめて 1 回で行える。負荷率を上げるなら、`copy()` 由来のマップ(ソルトが同じ)どうしの `+` と `putAll` での偏りも測り直す。手元の一時テスト(2026-12-22、`IntIntHashMap`、2^17 の表を上限の 9 割まで埋め、半分を残して 2^16 の表へ入れたとき)では、連続して埋まった区間の最長が、ソルトが同じで 37、別で 28 だった。負荷率 1/2 では問題にならない |
+
+**積んである作業**
+
+どれも未着手です。順序と着手の時期は所有者が決めます。
+
+| 作業 | 内容 | 手作業 |
+|---|---|---|
+| 変換のファイルが提出に入る | `IntIntHashMap` だけを使う提出(2026-12-22、`./bundle -p` 相当で 22,787 バイト)にも、使っていない `IntIntHashMapConversions.kt`(1,167 バイト)が入る。バンドラは、含めたファイルのメンバーの名前も使われた名前に数え、本体の `putAll` と変換の `putAll(Map)` は名前が同じだから。この数え方は意図したもので、ファイルが欠けるとコンテストでコンパイルエラーになり、余分なファイルはバイトが増えるだけという判断による(`bundler/src/main/kotlin/bundler/Bundler.kt` のコメント)。`IntHashSet` の `addAll` と `IntHashSetConversions.kt`(1,831 バイト)も同じ。誤りにはならず、節約が小さいので急がない | なし |
 
 **完了条件**: 差分テストと劣化ケースのテストの通過。HPPC / fastutil との比較。
 
