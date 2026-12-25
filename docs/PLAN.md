@@ -519,7 +519,7 @@ while (queue.isNotEmpty()) {
 | 空きの判定 | キー 0(または型ごとの番兵)を別フィールドで管理。任意のキー値を格納可能 |
 | ハッシュ | 乗算 + シフトの強いミックス関数とインスタンス別ソルト |
 | ソルト | 固定の初期値 + カウンタで決定的に生成。再現性を保ちつつ、引数で上書き可能 |
-| 負荷率 | 0.5〜0.75 を実測で決定 |
+| 負荷率 | 1/2。AtCoder で 5/8 と比べて決定(2026-12-25、`docs/judge-env.md` §11) |
 | 容量上限 | 2^30。閾値は Long で計算し、超過時は明示的な例外 |
 | 浮動小数点キー | `toBits()` で比較(NaN は同一、0.0 と -0.0 は別) |
 
@@ -552,7 +552,7 @@ while (queue.isNotEmpty()) {
 | その他 | `forEach`、`for (x in s)`、`toIntArray`、`toSortedArray`、`toSet`、`toMutableSet`、`copy`、`joinToString`、`equals`、`hashCode`、`toString` |
 | 生成 | `IntHashSet(capacity)`、`IntHashSet(capacity, salt)`、`intHashSetOf(...)`、`IntArray.toIntHashSet()`、`IntProgression.toIntHashSet()`、`Iterable<Int>.toIntHashSet()` |
 
-- **負荷率は暫定で 1/2 です。** `HashSupport.kt` の `HASH_LOAD_EIGHTHS`(8 分のいくつか)だけで変えられます。実測で決めます。
+- **負荷率は 1/2 です。** `HashSupport.kt` の `HASH_LOAD_EIGHTHS`(8 分のいくつか)だけで変えられます。AtCoder のコードテストで 5/8 と比べ、1/2 のままにしました(2026-12-25、`docs/judge-env.md` §11)。5/8 は 1 回目の時間で 2〜14% 速い一方、JIT が効いた後の `HashMap` で 1.8 倍遅い値が出たためです。ハッシュ関数も、1 回の乗算で済むものと比べて、今のままにしました。
 - **ハッシュはキーの全ビットから計算します。** `Long.hashCode()` は上位と下位 32 ビットの XOR なので、`(i, i)` を 1 つの `Long` に詰めたキーがすべて 0 になります。`K_HASH_BITS` で 64 ビットのまま渡し、乗算とシフトを 2 回ずつかけます。`Double` は `toBits()` を使うので、`NaN` はビット列が違っても同じ要素になります。
 - **`clear` は新しいソルトに替えます。** `copy` は表をそのまま写すので、ソルトも元と同じです。コピーを空にして元から入れ直すと、§5.6 の劣化が起こりえるためです。引数で渡したソルトも `clear` までです。
 - **負荷率を上げるなら、ソルトは必須です。** 2^17 の表(上限の 9 割まで使用)の要素を、反復順に小さい表へ入れ直し、連続して埋まった区間の最長を数えました(2026-12-18、4 型、`KTypeHashSetTest` の `copyingInIterationOrderDoesNotPileUp`)。ソルトが同じだと、負荷率 1/2 で 127〜488、3/4 で約 15,000 です。ソルトが別なら 28〜49 と 119〜181 です。テストのしきい値 100 は負荷率 1/2 のものなので、負荷率を変えたら測り直します。
@@ -564,7 +564,7 @@ while (queue.isNotEmpty()) {
 
 #### 5.6.2 `HashMap` の実装で決めたこと(2026-12-22)
 
-テンプレートは `templates/KTypeVTypeHashMap.kt` と、標準コレクションとの変換を分けた `templates/KTypeVTypeHashMapConversions.kt` です。§5.1 の 19 クラス(K: Int, Long, Char, Double, Obj × V: Int, Long, Double, Obj。Obj-Obj を除く)を生成します。表の方式、ハッシュ関数、ソルト、負荷率(暫定で 1/2)、`clear` でソルトを替えることは `HashSet`(§5.6.1)と同じで、`HashSupport.kt` を共有します。
+テンプレートは `templates/KTypeVTypeHashMap.kt` と、標準コレクションとの変換を分けた `templates/KTypeVTypeHashMapConversions.kt` です。§5.1 の 19 クラス(K: Int, Long, Char, Double, Obj × V: Int, Long, Double, Obj。Obj-Obj を除く)を生成します。表の方式、ハッシュ関数、ソルト、負荷率(1/2)、`clear` でソルトを替えることは `HashSet`(§5.6.1)と同じで、`HashSupport.kt` を共有します。
 
 | 分類 | 操作 |
 |---|---|
@@ -1114,7 +1114,7 @@ class KTypeList { /* KType を使って実装 */ }
 |---|---|
 | `HashSet` | 実装済み(2026-12-17)。Int、Long、Double、Char の 4 型と変換を生成。決めたことは §5.6.1。E2E の `e2e/usage/hashset-all` を足した |
 | `HashMap` | 実装済み(2026-12-22)。§5.1 の 19 クラスと変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.6.2。E2E の `e2e/usage/hashmap-all` を足した。AtCoder への提出は、負荷率とハッシュ関数の実測と合わせて行う |
-| 負荷率とハッシュ関数の実測 | 未着手。今の値は暫定。`HashSet` と `HashMap` は負荷率とハッシュ関数を共有するので、AtCoder での計測は両方をまとめて 1 回で行える。負荷率を上げるなら、`copy()` 由来のマップ(ソルトが同じ)どうしの `+` と `putAll` での偏りも測り直す。手元の一時テスト(2026-12-22、`IntIntHashMap`、2^17 の表を上限の 9 割まで埋め、半分を残して 2^16 の表へ入れたとき)では、連続して埋まった区間の最長が、ソルトが同じで 37、別で 28 だった。負荷率 1/2 では問題にならない |
+| 負荷率とハッシュ関数の実測 | 完了(2026-12-25)。負荷率は 1/2、ハッシュ関数は今のまま。AtCoder のコードテストで 2 回計測した(1 回目は順番が偏っていて判定できず、2 回目で 5/8 と比較)。5/8 は計測前の条件を満たしたが、JIT が効いた後の `HashMap` で 1.8 倍遅い値が出たので、所有者の判断で 1/2 のままにした。`java.util` より 1 回目で 2.10〜5.88 倍速い(`docs/judge-env.md` §11、比較のコードは `e2e/experiments/compare-hash-load`) |
 
 **積んである作業**
 

@@ -5,7 +5,7 @@ package ac_primitive_collections
 
 /**
  * A hash table grows when more than this many eighths of it would be in use.
- * Provisional until it is measured on the judge. See docs/PLAN.md, section 5.6. It must stay below 8,
+ * Compared with 5 on the judge and kept (docs/judge-env.md, section 11). It must stay below 8,
  * because a search stops at an empty slot.
  */
 private const val HASH_LOAD_EIGHTHS: Int = 4
