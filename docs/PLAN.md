@@ -1117,7 +1117,7 @@ class KTypeList { /* KType を使って実装 */ }
 | 負荷率とハッシュ関数の実測 | 完了(2026-12-25)。負荷率は 1/2、ハッシュ関数は今のまま。AtCoder のコードテストで 2 回計測した(1 回目は順番が偏っていて判定できず、2 回目で 5/8 と比較)。5/8 は計測前の条件を満たしたが、JIT が効いた後の `HashMap` で 1.8 倍遅い値が出たので、1/2 のままにした。`java.util` より 1 回目で 2.10〜5.88 倍速い(`docs/judge-env.md` §11、比較のコードは `e2e/experiments/compare-hash-load`) |
 | 劣化ケースのテスト | 完了(2026-12-25)。`HashSet` にあった、反復順に別の表へ写すテストを `HashMap` の 19 クラスにも足した。`clear` がソルトを替えないように壊すと失敗することを、`IntIntHashMap` と `ObjIntHashMap` で確かめた |
 | 到達できる要素数の計測(§7.6) | 完了(2026-12-25)。ジャッジと同じヒープの設定で、手元で計測して KDoc に書いた(`docs/judge-env.md` §12) |
-| HPPC / fastutil との比較 | JMH の `HashBenchmark` を足し、手元で短く計測した(`docs/judge-env.md` §13)。Linux x64 の CI での値は未記録 |
+| HPPC / fastutil との比較 | 完了(2026-12-25)。JMH の `HashBenchmark` を足し、Linux x64 の CI で計測した(`docs/judge-env.md` §13)。参考値で、3×10^5 では引く処理が 1.5〜1.9 倍速く、マップで数える処理が 1.3〜1.4 倍遅い。10^6 では差が誤差の範囲に収まる |
 
 **積んである作業**
 
