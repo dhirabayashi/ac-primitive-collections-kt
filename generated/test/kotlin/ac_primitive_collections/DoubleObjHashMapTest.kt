@@ -541,6 +541,41 @@ class DoubleObjHashMapTest {
         assertTrue(total.toDouble() / map.size < 4, "average ${total.toDouble() / map.size}")
     }
 
+    /**
+     * When two maps place their keys alike, copying one into a smaller one in iteration order fills one part of the
+     * table far beyond the average. Its worst moment is just before the target grows.
+     */
+    @Test
+    fun copyingInIterationOrderDoesNotPileUp() {
+        val source = DoubleObjHashMap<Int>(0)
+        val cleared = source.copy()
+        cleared.clear()
+        // A little below the limit of its table, which is the worst case for a target of half the size.
+        val n = maxHashElements(1 shl 17) * 9 / 10
+        for (i in 1..n) source[v(i)] = w(i)
+        assertEquals(1 shl 17, source.keys.size)
+        for (target in listOf(DoubleObjHashMap<Int>(0), cleared)) {
+            var longest = 0
+            source.forEach { key, value ->
+                if (target.size == maxHashElements(target.keys.size)) longest = maxOf(longest, longestRun(target))
+                target[key] = value
+            }
+            assertEquals(source, target)
+            // The limit of DoubleHashSetTest, which explains it. It is for a load of 1/2.
+            assertTrue(longest < 100, "a run of $longest")
+        }
+    }
+
+    private fun longestRun(map: DoubleObjHashMap<Int>): Int {
+        var longest = 0
+        var run = 0
+        for (x in map.keys) {
+            run = if ((x.compareTo(0.0) == 0)) 0 else run + 1
+            longest = maxOf(longest, run)
+        }
+        return longest
+    }
+
     @Test
     fun floatingKeysFollowEquals() {
         val map = of(0.0 to w(1), Double.NaN to w(2))

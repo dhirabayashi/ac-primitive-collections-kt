@@ -13,6 +13,9 @@ package ac_primitive_collections
  * set with `val`, because `s += x` on a `var` is ambiguous between `plus` and `plusAssign`.
  *
  * The constructor argument is a number of elements to reserve room for: `LongHashSet(3)` is empty.
+ *
+ * In a heap the size of the judge's, about 920 MiB, a set has room to grow to 16 million elements, and to reserve
+ * 33 million in the constructor. A type with fewer values, such as `Char`, never needs that many.
  */
 class LongHashSet private constructor(
     /** Open addressing with linear probing. The size is a power of two, and `0L` marks an empty slot. */
