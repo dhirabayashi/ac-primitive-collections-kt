@@ -18,6 +18,10 @@ package ac_primitive_collections
  * ambiguous between `plus` and `plusAssign`, and between `minus` and `minusAssign`.
  *
  * The constructor argument is a number of entries to reserve room for: `LongIntHashMap(3)` is empty.
+ *
+ * In a heap the size of the judge's, about 920 MiB, a map has room to grow to 8 million entries, and to reserve
+ * 16 million in the constructor. Objects that it refers to take memory of their own, and a key
+ * type with fewer values, such as `Char`, never needs that many.
  */
 @Suppress("UNCHECKED_CAST")
 class LongIntHashMap private constructor(
