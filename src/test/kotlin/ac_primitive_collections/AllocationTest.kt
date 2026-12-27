@@ -249,6 +249,45 @@ class AllocationTest {
     }
 
     @Test
+    fun treeSetWithinCapacity() {
+        val ints = IntTreeSet(100)
+        assertReachesZeroAllocation("int tree set") {
+            for (i in 0 until 100) ints.add(i * 7919 % 101)
+            for (i in 0 until 100) if (i in ints) sink++
+            sink += ints.first() + ints.last() + ints.kth(5) + ints.rank(50) + ints.countInRange(10, 20)
+            sink += ints.floor(50) + ints.ceilingOrDefault(1000, 0) + ints.higherOrElse(1000) { 1 }
+            ints.forEach { sink += it }
+            ints.forEachDescending { sink += it }
+            ints.forEachInRange(10, 20) { sink += it }
+            for (i in 0 until 50) ints.remove(i)
+            sink += ints.pollFirst() + ints.removeKth(3)
+            ints.clear()
+        }
+        val longs = LongTreeSet(100)
+        assertReachesZeroAllocation("long tree set") {
+            for (i in 0 until 100) longs += i * 7919L
+            for (i in 0 until 100) longs -= i * 7919L
+        }
+        val doubles = DoubleTreeSet(100)
+        assertReachesZeroAllocation("double tree set") {
+            for (i in 0 until 100) if (doubles.add(i * 0.5)) sink++
+            while (doubles.isNotEmpty()) if (doubles.pollLast() > 1.0) sink++
+        }
+        val chars = CharTreeSet(26)
+        assertReachesZeroAllocation("char tree set") {
+            for (c in "abracadabra") chars.add(c)
+            sink += chars.first().code
+            chars.clear()
+        }
+    }
+
+    @Test
+    fun forOverTreeSet() {
+        val set = intTreeSetOf(0, 1, 2, 3, 5, 8, 13)
+        assertReachesZeroAllocation("for in tree set") { for (x in set) sink += x }
+    }
+
+    @Test
     fun hashMapWithinCapacity() {
         val ints = IntIntHashMap(100)
         assertReachesZeroAllocation("int int hash map") {

@@ -622,6 +622,28 @@ while (queue.isNotEmpty()) {
 
 **サブマップビューは作りません。** ビューは割り当てと複雑さを増やすわりに使用頻度が低いので、範囲反復と範囲カウントで代替します。
 
+#### 5.7.1 `TreeSet` の実装で決めたこと(2026-12-27)
+
+テンプレートは `templates/KTypeTreeSet.kt` と、標準コレクションとの変換を分けた `templates/KTypeTreeSetConversions.kt` です。4 型(Int、Long、Double、Char)を生成します。
+
+| 分類 | 操作 |
+|---|---|
+| 基本 | `add`、`remove`(どちらも変化の有無を返す)、`contains`(`in`)、`size`、`isEmpty`、`isNotEmpty`、`clear`(O(1))、`ensureCapacity` |
+| 端 | `first`、`last`、`pollFirst`、`pollLast` と、それぞれの `*OrDefault`、`*OrElse` |
+| 近傍 | `floor`、`ceiling`、`lower`、`higher` と、それぞれの `*OrDefault`、`*OrElse`、`hasFloor` など |
+| 順序統計 | `kth`、`rank`、`countInRange`、`removeKth` |
+| 反復 | `forEach`、`forEachDescending`、`forEachInRange`、`for (x in s)`。どれも昇順(`forEachDescending` だけ降順) |
+| その他 | まとめての操作、演算、変換、生成は `HashSet` と同じ(§5.6.1)。ただし、`toIntArray` が昇順なので `toSortedArray` はない |
+
+- **キーによらない処理は `TreeSupport.kt` にまとめました。** 回転、平衡、順位の探索、反復のスタックです。`TreeMap` でも使えます。クラスではなく配列を受け取る関数なので、間接参照は増えません。手元では、比較実験の `wbt` と同じ速さでした(退行がないことの確認で、ジャッジの値ではない)。
+- **反復は、途中のノードを積むスタックで行います。** ノードに親への参照がないためです。終わった反復のスタックを集合が 1 本だけ取っておくので、確保は最初の 1 回だけです。反復の中で別の反復をすると、その分は新しく確保します。`break` などで途中で抜けたときも、次の反復で確保し直します。
+- **作業用のスタックの大きさは、容量から決めます。** 重みは親の 3/4 以下なので、高さは重みの 1 ビットあたり 3 段未満です。固定長にしないのは、小さい集合をたくさん作るときのメモリを抑えるためです。
+- **範囲の指定は、両端を含むのが基本です。** 端を除くときは `countInRange(lo, hi, false, true)` のように、両方の端を指定します。`lo > hi` は例外です(§4.5)。`(l, r)` の内側は、`l + 1` と `r - 1` を渡さずに両端を除く指定で書けば、`l == r` でも 0 個になります。
+- **`forEachInRange` にはデフォルト引数を使いません。** `inline` 関数のデフォルト引数は、ボクシングする `$default` メソッドをクラスファイルに残し、ボクシング検査に掛かるためです。引数の数が違う 2 つの関数に分け、`countInRange` も揃えました。
+- **`removeIf`、`retainAll` は、`HashSet` と同じく要素を配列に写してから消します。**
+- **`ensureCapacity` は構造変更に数えません。** `HashSet` と違い、ノードの番号も順序も変わらないためです。
+- **大きさ:** `IntTreeSet` だけを使う短い提出は、`./bundle -p` の出力で約 31.5 KB です。
+
 ### 5.8 周辺機能
 
 | 機能 | 内容 |
@@ -1142,6 +1164,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | 項目 | 状態 |
 |---|---|
 | 方式の比較実験 | 完了(2026-12-27)。重み平衡木とカウント付き B+ 木を Int キーで書き、`TreeSet` との照合を通した(`e2e/experiments/compare-tree`)。AtCoder のコードテストで比べ、計測前に決めた条件を B+ 木が満たさなかったので、重み平衡木に決めた(`docs/judge-env.md` §14) |
+| `TreeSet` | 実装済み(2026-12-27)。Int、Long、Double、Char の 4 型と変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.1。E2E の `e2e/usage/treeset-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
 
 **完了条件**: `java.util.TreeMap` に対する差分テスト、順序統計の参照モデル(ソート済み配列)との一致、代表問題の AC。
 
