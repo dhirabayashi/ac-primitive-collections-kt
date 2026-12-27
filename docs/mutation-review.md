@@ -2,7 +2,23 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `HashMap` 19 クラスを追加)
+## 結果(最新: `TreeSet` 4 クラスを追加)
+
+2026-12-27 に、`TreeSet`(`KTypeTreeSet.kt`、`KTypeTreeSetConversions.kt`)と `TreeSupport.kt` を加えて実行した結果です(テストを足した後の 2 回目の実行)。
+
+1 回目の実行で、反復のスタックを使い回す条件(`takeStack` の `spare.size < path.size`)を反転する変異が生き残りました。小さい集合で使ったスタックを、大きくなった後に使って範囲外に書く誤りで、テストの不足でした。`aStackFromASmallerSetIsNotReused` を足して検出しています。
+
+残りはすべて等価だと確認し、「確認済みの生存変異」の表に足しました。生存変異は、本体が Int 9 件、Long 8 件、Char 6 件、Double 5 件、変換が 2 件(`Double` には範囲の変換がない)、`TreeSupport.kt` が 1 件です。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 10449 |
+| TIMED_OUT(検出扱い) | 456 |
+| MEMORY_ERROR(検出扱い) | 4 |
+| SURVIVED | 628 |
+| スコア | 94.56%(参考値。ゲートには使わない) |
+
+### `TreeSet` を加える前の実行(`HashMap` 19 クラスを追加)
 
 2026-12-22 に、`HashMap`(`KTypeVTypeHashMap.kt`、`KTypeVTypeHashMapConversions.kt`)を加えて実行した結果です(テストを足した後の 2 回目の実行)。
 
@@ -147,5 +163,12 @@
 | `KTypeHashSet.kt` | `addAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeHashSet::ensureCapacity` | 1 | `addAll(other)` の事前の拡張を消す(164 行) | 続く `add` が必要な分だけ拡張する。変わるのは拡張の回数だけ |
 | `KTypeHashSetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(51 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |
 | `HashSupport.kt` | `nextHashSalt` | `MathMutator` | `Replaced long addition with subtraction` | 1 | ソルトを足す代わりに引く(`HashSupport.kt` の 52 行) | 符号が逆になるだけで、表ごとに違うことは変わらない |
+| `KTypeTreeSet.kt` | `add`、`removeNode`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(145、213、226 行) | `KTypeList` と同じく、`modCount` は変化の有無だけを比較するので等価 |
+| `KTypeTreeSet.kt` | `contains`、`add`、`remove` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `value < key` を `<=` に(119、135、184 行) | 等しいときは直前の `==` の判定で抜けているので、ここには来ない |
+| `KTypeTreeSet.kt` | `newNode` | `MathMutator` | `Replaced long addition with subtraction` | 1 | `node + 1L` を `node - 1L` に(155 行) | `KTypeList.kt` の `add` と同じ。`grow` は満杯のときだけ呼ばれ、`treeCapacity` は 1.5 倍(下限 8)を返すので結果が同じ |
+| `KTypeTreeSet.kt` | `removeKth` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `i < before` を `<=` に(366 行) | 等しいときは直前の `i == before` の判定で抜けているので、ここには来ない |
+| `KTypeTreeSet.kt` | `takeStack` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `spare.size < path.size` を `<=` に(399 行) | 取っておいたスタックを使わず毎回確保するだけで、結果は同じ。確保が増えることは、変異テストの対象外の `AllocationTest` が検出する |
+| `KTypeTreeSetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(51 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |
+| `TreeSupport.kt` | `treeBalance` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | `right > 3 * left` と `left > 3 * right` を `>=` に(`TreeSupport.kt` の 51 行) | 重みがちょうど 3 倍のときにも回転する。回転後も重みの比は 3 倍以内に収まるので、木の形が変わるだけで平衡は保たれる。左右は対称で、片方は `TIMED_OUT` だった |
 | `KTypeVTypeHashMap.kt` | `insertAt`、`removeAt`、`rehash`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(143、230、272、287 行) | `KTypeHashSet.kt` と同じく、`modCount` は変化の有無だけを比較するので等価 |
 | `KTypeVTypeHashMap.kt` | `putAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeVTypeHashMap::ensureCapacity` | 1 | `putAll(other)` の事前の拡張を消す(292 行) | 続く `set` が必要な分だけ拡張する。変わるのは拡張の回数だけ |

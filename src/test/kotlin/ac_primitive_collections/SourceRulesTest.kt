@@ -55,6 +55,8 @@ class SourceRulesTest {
         assertEquals(emptyList(), clashes)
     }
 
+    private val internalMember = Regex("""(?m)^\s+internal\s+fun\s+(\w+)""")
+
     /**
      * The bundler brings array extensions for an array that a called library function returns, and finds those
      * from the declared return types in the source (`bundler.Bundler`). An inferred one would be missed, and a
@@ -75,7 +77,9 @@ class SourceRulesTest {
             val source = parsed[outer.removeSuffix("Kt") + ".kt"]?.takeIf { outer.endsWith("Kt") }
                 ?: parsed.values.single { f -> f.declarations.any { it.isType && it.name == outer } }
             val internal = source.declarations.filter { it.visibility != bundler.Declaration.Visibility.PUBLIC }.map { it.name }.toSet()
-            type.declaredMethods.filter { java.lang.reflect.Modifier.isPublic(it.modifiers) && it.returnType in arrays && it.name !in internal }.mapNotNull { method ->
+            // `@PublishedApi internal` members are public in the class file, but the user's code cannot name them.
+            val internalMembers = internalMember.findAll(source.text).map { it.groupValues[1] }.toSet() - source.publicReturnTypes.keys
+            type.declaredMethods.filter { java.lang.reflect.Modifier.isPublic(it.modifiers) && it.returnType in arrays && it.name !in internal && it.name !in internalMembers }.mapNotNull { method ->
                 checked++
                 val array = arrays.getValue(method.returnType)
                 if (array in source.publicReturnTypes[method.name].orEmpty()) null else "${source.name}: ${method.name} returns $array"
