@@ -276,11 +276,14 @@ class BundlerTest {
             "@file:[Suppress(\"A\") JvmName(\"B\")] $star",
             "import\tac_primitive_collections.*",
             "$star\r\n",
+            "\uFEFF$star",
+            "\uFEFF// ABC\nimport java.util.*\n$star",
         )
         for (header in headers) {
             val result = Bundler.bundle(main("fun main() { IntList() }", header), library, options)
             assertEquals(listOf("IntList.kt"), result.includedFiles, header)
             assertFalse("import ac_primitive_collections" in result.source, header)
+            assertFalse('\uFEFF' in result.source, header)
         }
     }
 
