@@ -542,6 +542,17 @@ class CharListTest {
         assertList(CharList().distinct())
     }
 
+    /** Takes milliseconds in O(n log n), and far longer than the limit if the time grows with n times the duplicates. */
+    @Test
+    fun distinctIsFastWithManyDuplicates() {
+        val list = CharList(400_000) { v(if (it == 399_999) 1 else 2) }
+        val distinct = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+            java.time.Duration.ofSeconds(5),
+            org.junit.jupiter.api.function.ThrowingSupplier { list.distinct() },
+        )
+        assertList(distinct, 2, 1)
+    }
+
     @Test
     fun nextPermutationVisitsAllInOrder() {
         val list = listOfInts(1, 2, 3)

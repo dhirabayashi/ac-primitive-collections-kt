@@ -2,7 +2,11 @@
 
 AtCoder の Kotlin 向けに、ボクシングなしで使えるプリミティブ型コレクションを作るプロジェクトです。
 
-**開発中です。今は `List`、`SubList`(Int、Long、Double、Char)とペアヒープが動きます。**
+**開発中です。今は次のものが動きます。ツリー(`TreeSet`、`TreeMap`、多重集合)はまだありません。**
+
+- `List`、`SubList`、`Deque`、`HashSet`、配列拡張(Int、Long、Double、Char)
+- 優先度付きキュー: 単純ヒープとインデックス付きヒープ(Int、Long、Double)、キーと値を持つペアヒープ
+- `HashMap`(キーと値の型の組み合わせ 19 種類)
 
 ## 予定している内容
 

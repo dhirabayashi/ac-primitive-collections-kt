@@ -106,7 +106,7 @@
 
 | テンプレート | メソッド | ミューテータ | 説明 | 上限 | 変異 | 判定の理由 |
 |---|---|---|---|---|---|---|
-| `KTypeList.kt` | `add`、`clear`、`finishRemoveIf`、`openGap`、`removeLast`、`removeRange`、`swapRemove`、`truncate` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(73、205、191、741、129、145、154、200 行) | `modCount` は変化の有無だけを比較するので等価 |
+| `KTypeList.kt` | `add`、`clear`、`finishRemoveIf`、`openGap`、`removeLast`、`removeRange`、`swapRemove`、`truncate` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(73、205、191、739、129、145、154、200 行) | `modCount` は変化の有無だけを比較するので等価 |
 | `KTypeList.kt` | `add` | `MathMutator` | `Replaced long addition with subtraction` | 1 | `n + 1L` を `n - 1L` に(70 行) | `grow` は容量満杯のときだけ呼ばれ、`nextCapacity` は最低でも 1.5 倍(下限 8)を返すので結果が同じ |
 | `KTypeList.kt` | `removeAt` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `index >= length` を `>` に(116 行) | `index == length` は続く `removeRange` の範囲検査で同じ例外になる |
 | `KTypeList.kt` | `resize` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `newSize <= old` を `<` に(221 行) | 等しいときは長さ 0 の `openGap` になり、何も起きない |
