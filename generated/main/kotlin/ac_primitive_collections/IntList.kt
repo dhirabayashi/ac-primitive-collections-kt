@@ -677,12 +677,10 @@ class IntList @PublishedApi internal constructor(
         var i = 0
         while (i < length) {
             val value = elements[i]
+            // The search can land on any duplicate, but on the same one each time, so that position stands for the value.
             val position = java.util.Arrays.binarySearch(sortedValues, value)
-            // binarySearch can land on any duplicate, so walk to the first one.
-            var first = position
-            while (first > 0 && (sortedValues[first - 1] == value)) first--
-            if (!seen[first]) {
-                seen[first] = true
+            if (!seen[position]) {
+                seen[position] = true
                 result.add(value)
             }
             i++
