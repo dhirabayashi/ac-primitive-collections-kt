@@ -261,6 +261,46 @@ class BundlerTest {
     }
 
     @Test
+    fun findsTheLibraryImportHoweverTheHeaderIsWritten() {
+        val star = "import ac_primitive_collections.*"
+        val headers = listOf(
+            "/* ABC */\n$star",
+            "/**\n * import x.Y\n */\n$star",
+            "/* ABC */ $star",
+            "import java.util.*\n/* x */\n$star",
+            "import java.util.*; $star",
+            "$star;",
+            "$star // same as usual",
+            "$star /* same as usual */",
+            "@file:Suppress(\n    \"A\", // )\n)\n$star",
+            "@file:[Suppress(\"A\") JvmName(\"B\")] $star",
+            "import\tac_primitive_collections.*",
+            "$star\r\n",
+        )
+        for (header in headers) {
+            val result = Bundler.bundle(main("fun main() { IntList() }", header), library, options)
+            assertEquals(listOf("IntList.kt"), result.includedFiles, header)
+            assertFalse("import ac_primitive_collections" in result.source, header)
+        }
+    }
+
+    @Test
+    fun rejectsImportsOutsideTheHeader() {
+        val failure = assertFailsWith<BundleException> {
+            Bundler.bundle(main("val a = 1\nimport ac_primitive_collections.IntList // x", ""), library, options)
+        }
+        assertTrue("import ac_primitive_collections.IntList" in failure.message!!)
+        // Not imports: a comment, a string, and an ordinary name.
+        val names = "// import a.b\nval s = \"\"\"\nimport a.b\n\"\"\"\nval import = 1\nval t = import\nval u = 2"
+        Bundler.bundle(main(names), library, options)
+    }
+
+    @Test
+    fun aTemplateInATopLevelStringDoesNotHideLaterDeclarations() {
+        assertFailsWith<BundleException> { Bundler.bundle(main("val s = \"\${1 + 1}\"\nclass IntList"), library, options) }
+    }
+
+    @Test
     fun checksLibraryRules() {
         assertTrue(Bundler.checkLibrary(listOf(intList)).isEmpty())
         val star = lib("A.kt", "class A", "import java.util.*")
@@ -338,6 +378,37 @@ class SourceFileTest {
         assertTrue(file.body.startsWith("// doc"))
         assertFalse("x" in file.identifiers)
         assertTrue("Y" in file.identifiers)
+    }
+
+    @Test
+    fun readsQuotedNamesAndAliasesInImports() {
+        val file = SourceFile("X.kt", "package a.`in`\nimport b.`is` as `as`\nimport c.D as E // as F\nclass G\n")
+        assertEquals("a.`in`", file.packageName)
+        assertEquals(listOf("b.`is` as `as`", "c.D as E"), file.imports)
+        assertEquals("class G", file.body)
+    }
+
+    @Test
+    fun aFileWithoutAHeaderKeepsItsFirstComment() {
+        assertEquals("// a\n// b\nclass C", SourceFile("X.kt", "// a\n// b\nclass C\n").body)
+    }
+
+    private fun stripped(body: String) = SourceFile("X.kt", body).bodyWithoutComments()
+
+    @Test
+    fun strippingCommentsKeepsRawStrings() {
+        val quotes = "\"\"\""
+        for (content in listOf("a\n\nb", "a  \n b", "\n\n", "a \${ f(1) }  \n\n // b /* c */ \n")) {
+            val source = "val s = $quotes$content$quotes"
+            assertEquals("$source\nval t = 1", stripped("$source  // x\n\n\nval t = 1 /* y */\n"))
+        }
+    }
+
+    @Test
+    fun strippingCommentsKeepsTokensApart() {
+        assertEquals("val x = 2", stripped("val/*memo*/x = 2"))
+        assertEquals("val y = a - -1", stripped("val y = a -/**/-1"))
+        assertEquals("val a = 1\n  val b = 2", stripped("/** doc\n */\n\nval a = 1 // x\n  // y\n\n  val b = 2"))
     }
 
     @Test

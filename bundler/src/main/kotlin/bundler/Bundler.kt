@@ -113,6 +113,9 @@ object Bundler {
     fun isLibraryImport(path: String) = path == "$LIBRARY_PACKAGE.*" || path.startsWith("$LIBRARY_PACKAGE.")
 
     private fun checkUserImports(main: SourceFile) {
+        if (main.strayImports.isNotEmpty()) {
+            throw BundleException("The bundler could not read these imports as part of the file header. Move them to the top, one per line:\n${main.strayImports.joinToString("\n")}")
+        }
         for (path in main.imports.filter(::isLibraryImport)) {
             if (" as " in path) throw BundleException("Import alias is not supported, because pasted code has no import to rename: import $path")
         }

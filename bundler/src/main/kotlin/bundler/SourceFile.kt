@@ -34,50 +34,145 @@ class SourceFile(val name: String, val text: String) {
     val publicReturnTypes: Map<String, Set<String>>
     val declarations: List<Declaration>
 
+    /** Imports that the header reader did not reach. The bundler would leave them in the middle of the output. */
+    val strayImports: List<String>
+    private val bodyStart: Int
+
     init {
-        val annotations = ArrayList<String>()
-        val importLines = ArrayList<String>()
-        var pkg: String? = null
-        var bodyStart = 0
-        var offset = 0
-        for (rawLine in text.split('\n')) {
-            val line = rawLine.trim()
-            val nextOffset = offset + rawLine.length + 1
-            when {
-                line.startsWith("@file:") -> annotations += line
-                line.startsWith("package ") -> pkg = line.removePrefix("package ").trim()
-                line.startsWith("import ") -> importLines += line.removePrefix("import ").trim()
-                line.isEmpty() || line.startsWith("//") -> Unit
-                else -> break
-            }
-            if (line.isNotEmpty() && !line.startsWith("//")) bodyStart = minOf(nextOffset, text.length)
-            offset = nextOffset
+        val header = readHeader(text, lexed.tokens)
+        fileAnnotations = header.annotations
+        imports = header.imports
+        packageName = header.packageName
+        // A `;` or a line comment after the last header item belongs to the header.
+        var start = header.end
+        if (start > 0) {
+            while (start < text.length && (text[start] == ';' || text[start] != '\n' && text[start].isWhitespace())) start++
+            lexed.comments.firstOrNull { it.first == start && text.startsWith("//", start) }?.let { start = it.last + 1 }
         }
-        fileAnnotations = annotations
-        imports = importLines
-        packageName = pkg
-        body = text.substring(bodyStart).trim('\n')
+        while (start < text.length && (text[start] == '\n' || text[start] == '\r')) start++
+        bodyStart = start
+        body = text.substring(start).trimEnd('\n', '\r')
         // Tokens of the header would make every `import x.y` look like a use of `y`.
         val bodyTokens = lexed.tokens.filter { it.start >= bodyStart }
         identifiers = bodyTokens.filter { it.isIdentifier }.mapTo(HashSet()) { it.text }
         declarations = parseTopLevel(bodyTokens)
         publicReturnTypes = publicFunctions(bodyTokens).groupBy { it.first }.mapValues { (_, overloads) -> overloads.flatMapTo(HashSet()) { it.second } }
+        strayImports = bodyTokens.indices.filter { isStrayImport(bodyTokens, it) }.map { text.substring(bodyTokens[it].start).lineSequence().first().trim() }
     }
 
-    /** The body without comments, and without blank lines left behind. For `--strip-comments`. */
-    fun bodyWithoutComments(): String {
-        val offset = text.indexOf(body)
-        val builder = StringBuilder()
-        var position = offset
-        val end = offset + body.length
-        for (comment in lexed.comments) {
-            if (comment.first < offset) continue
-            builder.append(text, position, comment.first)
-            position = comment.last + 1
-        }
-        builder.append(text, position, end)
-        return builder.toString().lines().map { it.trimEnd() }.filter { it.isNotEmpty() }.joinToString("\n")
+    /** `import` is an ordinary name elsewhere, so only `import name` that starts a line or follows a `;` counts. */
+    private fun isStrayImport(tokens: List<Token>, i: Int): Boolean {
+        val next = tokens.getOrNull(i + 1) ?: return false
+        if (tokens[i].text != "import" || !tokens[i].isIdentifier || !next.isIdentifier) return false
+        if ('\n' in text.substring(tokens[i].end, next.start)) return false
+        val previous = tokens.getOrNull(i - 1) ?: return true
+        return previous.text == ";" || '\n' in text.substring(previous.end, tokens[i].start)
     }
+
+    /**
+     * The body without comments, and without blank lines left behind. For `--strip-comments`.
+     * A comment becomes a space, because it may be all that separates two tokens. Raw strings stay as they are.
+     */
+    fun bodyWithoutComments(): String {
+        val end = bodyStart + body.length
+        val kept = (lexed.comments.map { it to false } + lexed.rawStrings.map { it to true })
+            .filter { (span, _) -> span.first >= bodyStart && !span.isEmpty() }
+            .sortedBy { (span, _) -> span.first }
+        val builder = StringBuilder()
+        // Everything before this index of the output ends in a raw string, so its white space is content.
+        var fixed = 0
+        fun trimEnd() {
+            while (builder.length > fixed && builder.last().isWhitespace()) builder.setLength(builder.length - 1)
+        }
+        fun appendCode(from: Int, to: Int) {
+            for (i in from until to) {
+                if (text[i] == '\n') {
+                    trimEnd()
+                    if (builder.isNotEmpty()) builder.append('\n')
+                } else {
+                    builder.append(text[i])
+                }
+            }
+        }
+        var position = bodyStart
+        for ((span, isString) in kept) {
+            appendCode(position, span.first)
+            if (isString) {
+                builder.append(text, span.first, span.last + 1)
+                fixed = builder.length
+            } else {
+                builder.append(' ')
+            }
+            position = span.last + 1
+        }
+        appendCode(position, end)
+        trimEnd()
+        return builder.toString()
+    }
+}
+
+private class Header(val annotations: List<String>, val packageName: String?, val imports: List<String>, val end: Int)
+
+/** Reads file annotations, the package, and imports from [tokens], so comments and line breaks may appear anywhere. */
+private fun readHeader(text: String, tokens: List<Token>): Header {
+    val annotations = ArrayList<String>()
+    val imports = ArrayList<String>()
+    var packageName: String? = null
+    var end = 0
+    var i = 0
+
+    fun textAt(index: Int) = tokens.getOrNull(index)?.text
+
+    /** The token as written: the lexer drops the backquotes of a quoted name. */
+    fun written(token: Token) = if (token.start > 0 && text[token.start - 1] == '`') "`${token.text}`" else token.text
+
+    /** Reads `a.b.c` or `a.b.*` at [i]. */
+    fun readPath(): String {
+        val path = StringBuilder()
+        while (i < tokens.size) {
+            path.append(written(tokens[i++]))
+            if (textAt(i) != ".") break
+            path.append('.')
+            i++
+        }
+        return path.toString()
+    }
+
+    while (i < tokens.size) {
+        val token = tokens[i]
+        val nameFollows = tokens.getOrNull(i + 1)?.isIdentifier == true
+        when {
+            token.text == ";" -> i++
+            token.text == "@" && textAt(i + 1) == "file" && textAt(i + 2) == ":" -> {
+                i += 3
+                if (textAt(i) == "[") {
+                    i = skipBalanced(tokens, i)
+                } else {
+                    readPath()
+                    if (textAt(i) == "(") i = skipBalanced(tokens, i)
+                }
+                annotations += text.substring(token.start, tokens[i - 1].end)
+            }
+            token.isIdentifier && token.text == "package" && nameFollows -> {
+                i++
+                packageName = readPath()
+            }
+            token.isIdentifier && token.text == "import" && nameFollows -> {
+                i++
+                val path = readPath()
+                if (textAt(i) == "as" && tokens.getOrNull(i + 1)?.isIdentifier == true) {
+                    imports += "$path as ${written(tokens[i + 1])}"
+                    i += 2
+                } else {
+                    imports += path
+                }
+            }
+            else -> break
+        }
+        val last = tokens[i - 1]
+        end = if (last.end < text.length && text[last.end] == '`') last.end + 1 else last.end
+    }
+    return Header(annotations, packageName, imports, end)
 }
 
 /** True if [name] is declared with `fun` inside braces, even if it is also declared at the top level. */
