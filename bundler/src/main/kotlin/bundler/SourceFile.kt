@@ -19,12 +19,14 @@ data class Declaration(
 }
 
 /** A parsed source file: its header lines, body, declarations, and every identifier it mentions. */
-class SourceFile(val name: String, val text: String) {
+class SourceFile(val name: String, text: String) {
+    /** Without the byte order mark that some editors put first, which would hide an import on the first line. */
+    val text: String = text.removePrefix("\uFEFF")
     val fileAnnotations: List<String>
     val imports: List<String>
     val packageName: String?
     val body: String
-    val lexed: LexedSource = lex(text)
+    val lexed: LexedSource = lex(this.text)
     val identifiers: Set<String>
 
     /**
@@ -39,6 +41,7 @@ class SourceFile(val name: String, val text: String) {
     private val bodyStart: Int
 
     init {
+        val text = this.text
         val header = readHeader(text, lexed.tokens)
         fileAnnotations = header.annotations
         imports = header.imports
