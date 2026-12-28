@@ -288,6 +288,52 @@ class AllocationTest {
     }
 
     @Test
+    fun treeMapWithinCapacity() {
+        val ints = IntIntTreeMap(101)
+        assertReachesZeroAllocation("int tree map") {
+            for (i in 0 until 100) ints[i * 7919 % 101] = i
+            for (i in 0 until 100) ints[i] += ints.getOrDefault(i + 1, 1)
+            for (i in 0 until 50) sink += ints.addTo(i, 1) + ints.getOrPut(i) { 2 } + ints.merge(i, 3) { a, b -> a + b }
+            sink += ints.firstKey() + ints.lastValue() + ints.kthKey(5) + ints.rank(50) + ints.countInRange(10, 20)
+            val node = ints.floorNode(50)
+            sink += ints.keyAt(node) + ints.valueAt(node) + ints.higherKeyOrElse(1000) { 1 }
+            ints.forEach { k, v -> sink += k + v }
+            ints.forEachDescending { k, v -> sink += k + v }
+            ints.forEachInRange(10, 20) { k, v -> sink += k + v }
+            for (i in 0 until 50) ints.remove(i)
+            ints.removeFirst()
+            ints.removeKth(3)
+            ints.clear()
+        }
+        val longs = LongDoubleTreeMap(100)
+        assertReachesZeroAllocation("long to double tree map") {
+            for (i in 0 until 100) longs[i * 7919L] += 0.5
+            for (i in 0 until 100) longs -= i * 7919L
+        }
+        val doubles = DoubleLongTreeMap(100)
+        assertReachesZeroAllocation("double to long tree map") {
+            for (i in 0 until 100) doubles.addTo(i * 0.5, i.toLong())
+            while (doubles.isNotEmpty()) {
+                sink += doubles.lastValue().toInt()
+                doubles.removeLast()
+            }
+        }
+        val chars = CharObjTreeMap<String>(26)
+        assertReachesZeroAllocation("char to object tree map") {
+            for (c in "abracadabra") chars[c] = "x"
+            sink += chars.firstValue().length + (chars['b']?.length ?: 0)
+            chars.clear()
+        }
+    }
+
+    @Test
+    fun forOverTreeMap() {
+        val map = IntLongTreeMap()
+        for (i in 0 until 7) map[i * i] = i.toLong()
+        assertReachesZeroAllocation("for in tree map") { for ((k, v) in map) sink += k + v.toInt() }
+    }
+
+    @Test
     fun hashMapWithinCapacity() {
         val ints = IntIntHashMap(100)
         assertReachesZeroAllocation("int int hash map") {

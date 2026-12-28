@@ -635,7 +635,7 @@ while (queue.isNotEmpty()) {
 | 反復 | `forEach`、`forEachDescending`、`forEachInRange`、`for (x in s)`。どれも昇順(`forEachDescending` だけ降順) |
 | その他 | まとめての操作、演算、変換、生成は `HashSet` と同じ(§5.6.1)。ただし、`toIntArray` が昇順なので `toSortedArray` はない |
 
-- **キーによらない処理は `TreeSupport.kt` にまとめました。** 回転、平衡、順位の探索、反復のスタックです。`TreeMap` でも使えます。クラスではなく配列を受け取る関数なので、間接参照は増えません。手元では、比較実験の `wbt` と同じ速さでした(退行がないことの確認で、ジャッジの値ではない)。
+- **キーによらない処理は `TreeSupport.kt` にまとめました。** 回転、平衡、順位の探索、反復のスタックです。`TreeMap` でも使います。クラスではなく配列を受け取る関数なので、間接参照は増えません。手元では、比較実験の `wbt` と同じ速さでした(退行がないことの確認で、ジャッジの値ではない)。
 - **反復は、途中のノードを積むスタックで行います。** ノードに親への参照がないためです。終わった反復のスタックを集合が 1 本だけ取っておくので、確保は最初の 1 回だけです。反復の中で別の反復をすると、その分は新しく確保します。`break` などで途中で抜けたときも、次の反復で確保し直します。
 - **作業用のスタックの大きさは、容量から決めます。** 重みは親の 3/4 以下なので、高さは重みの 1 ビットあたり 3 段未満です。固定長にしないのは、小さい集合をたくさん作るときのメモリを抑えるためです。
 - **範囲の指定は、両端を含むのが基本です。** 端を除くときは `countInRange(lo, hi, false, true)` のように、両方の端を指定します。`lo > hi` は例外です(§4.5)。`(l, r)` の内側は、`l + 1` と `r - 1` を渡さずに両端を除く指定で書けば、`l == r` でも 0 個になります。
@@ -643,6 +643,33 @@ while (queue.isNotEmpty()) {
 - **`removeIf`、`retainAll` は、`HashSet` と同じく要素を配列に写してから消します。**
 - **`ensureCapacity` は構造変更に数えません。** `HashSet` と違い、ノードの番号も順序も変わらないためです。
 - **大きさ:** `IntTreeSet` だけを使う短い提出は、`./bundle -p` の出力で約 31.5 KB です。
+
+#### 5.7.2 `TreeMap` の実装で決めたこと(2026-12-28)
+
+テンプレートは `templates/KTypeVTypeTreeMap.kt` と、標準コレクションとの変換を分けた `templates/KTypeVTypeTreeMapConversions.kt` です。§5.1 の 16 クラス(K: Int, Long, Double, Char × V: Int, Long, Double, Obj)を生成します。木の方式、反復のスタック、範囲の指定は `TreeSet`(§5.7.1)と同じで、`TreeSupport.kt` を共有します。値の読み書きの名前と意味は `HashMap`(§5.6.2)に揃えました。
+
+| 分類 | 操作 |
+|---|---|
+| 基本 | `m[k]`(ないときは §4.3 のゼロ値)、`m[k] = v`、`getOrDefault`、`getOrElse {}`、`getOrPut {}`、`k in m`、`containsKey`、`containsValue`、`size`、`isEmpty`、`isNotEmpty`、`clear`、`ensureCapacity` |
+| 更新 | `addTo`(値が数値のときだけ)、`merge`、`update`、`putIfAbsent`、`replace` |
+| 削除 | `remove`、`removeOrDefault`、`removeIf { k, v -> }`、`m -= k`、`removeFirst`、`removeLast`、`removeKth` |
+| 端 | `firstKey`、`lastKey`(と `*OrDefault`、`*OrElse`)、`firstValue`、`lastValue` |
+| 近傍 | `floorKey`、`ceilingKey`、`lowerKey`、`higherKey` と、それぞれの `*OrDefault`、`*OrElse`、`hasFloorKey` など |
+| 順序統計 | `kthKey`、`kthValue`、`rank`、`countInRange` |
+| カーソル | `findNode`、`floorNode`、`ceilingNode`、`lowerNode`、`higherNode`、`firstNode`、`lastNode`、`kthNode`(ないときは 0)、`keyAt`、`valueAt`、`setValueAt` |
+| 反復 | `forEach { k, v -> }`、`forEachKey`、`forEachValue`、`forEachDescending`、`forEachInRange`、`for ((k, v) in m)`、`keysToArray`、`valuesToArray`(値が `Obj` 以外)。`forEachDescending` のほかはキーの昇順 |
+| その他 | `putAll`、`+=`、`+`、`-`、`copy`、`equals`、`hashCode`、`toString`、`toMap`、`toMutableMap`、`Map<Int, Int>.toIntIntTreeMap()`、`putAll(Map)` |
+
+- **「ない」を表すノードは 0 で、`keyAt(0)`、`valueAt(0)`、`setValueAt(0, v)` は例外にします。** `HashMap` の `findSlot` は `>= 0` で、`findNode` は `!= 0` で判定するので、取り違えると、ないエントリを `0` と読む誤答になります。それを RE にするためです。§5.7 の設計にあった定数 `NIL` は作らず、KDoc に 0 と書きました。
+- **ノードは、キーを足しても有効です。キーを 1 つでも消すと無効になります。** 子が 2 つあるノードを消すとき、次のエントリがそこへ移るためです。無効なノードを使っても例外にはならないので、`findNode` とクラスの KDoc に書きました。
+- **近傍の値を直接返す関数(`floorValue` など)は作りません。** `m.valueAt(m.floorNode(x))` と書けば 1 回の探索で読め、ないときは例外になります。
+- **`removeFirst`、`removeLast`、`removeKth` は何も返しません。** キーと値の両方は返せず、片方だけを返すと何を捨てたかがわかりにくいためです。ペアヒープと同じく、先に `firstKey` と `firstValue` を読みます。
+- **構造変更の検出は、キーの追加と削除だけが対象です。** 値の変更と `ensureCapacity` では検出しません。ラムダを受ける更新の中でキーを変えたときの扱いは `HashMap` と同じです。
+- **値が `Obj` のときは、消した位置の参照を消します。** そのため `clear` は、使ったノードの数に比例する時間がかかります。値が数値のときは O(1) です。
+- **`merge` は、`null` も普通の値として扱います。** `MutableMap.merge` は、古い値が `null` ならラムダを呼ばず、結果が `null` ならキーを消します。値が `null` になりうる型のときだけの違いで、`HashMap` も同じです。KDoc に書き、テストで固定しました(2026-12-28)。
+- **持たないもの:** 値を返す `pollFirst` の類(上記)、サブマップビュー(§5.7)、`retainIf`(`removeIf` の条件を反転すれば足りる)。
+- **大きさ:** `IntIntTreeMap` だけを使う短い提出は、`./bundle -p` 相当の出力で約 36.9 KB です。jar は 952,580 バイトで、予算(§7.6)の 1.5 MB に収まっています。
+- **Kotlin デーモンのメモリを 2 GB にしました(`gradle.properties`)。** 16 クラス分のテストが増え、既定の 512 MB では、テスト全体を最初からコンパイルするとメモリ不足で失敗したためです。差分だけのコンパイルでは起きないので、手元の `check` では気づけませんでした。
 
 ### 5.8 周辺機能
 
@@ -1165,6 +1192,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 |---|---|
 | 方式の比較実験 | 完了(2026-12-27)。重み平衡木とカウント付き B+ 木を Int キーで書き、`TreeSet` との照合を通した(`e2e/experiments/compare-tree`)。AtCoder のコードテストで比べ、計測前に決めた条件を B+ 木が満たさなかったので、重み平衡木に決めた(`docs/judge-env.md` §14) |
 | `TreeSet` | 実装済み(2026-12-27)。Int、Long、Double、Char の 4 型と変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.1。E2E の `e2e/usage/treeset-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
+| `TreeMap` | 実装済み(2026-12-28)。§5.1 の 16 クラスと変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.2。E2E の `e2e/usage/treemap-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
 
 **完了条件**: `java.util.TreeMap` に対する差分テスト、順序統計の参照モデル(ソート済み配列)との一致、代表問題の AC。
 
@@ -1299,7 +1327,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 
 - バンドラは使うクラスだけを結合するので、全型の `List` を追加しても、使わない提出は大きくならない。
 - 実際の問題に近い E2E の貼り付けコードは約 10〜47 KB。ペアヒープの貼り付け提出は ABC 340 D で AC している(約 10 KB)。4 型と変換を 1 つの提出で使う最悪に近いサンプル(`e2e/usage/lists-other-types`)は約 163 KB。
-- 問題になるとすれば、1 つの提出で大きなクラスをいくつも使う場合で、将来の `TreeMap` などが該当しそう。上限がわからなくても、今の作業は変わらない。
+- 問題になるとすれば、1 つの提出で大きなクラスをいくつも使う場合で、`TreeMap` などが該当する。`IntIntTreeMap` だけの短い提出で約 36.9 KB、マップを 6 種類使う E2E のサンプル(`treemap-all`)で約 204 KB(2026-12-28)。確認は、Phase 4 の終わりに代表問題を提出するときに判断する。上限がわからなくても、今の作業は変わらない。
 - ルールによると CE にはペナルティがつかない。ただし、上限を超えたときに CE 扱いになるかは不明。
 
 **公式情報の確認結果(2026-11-07)**

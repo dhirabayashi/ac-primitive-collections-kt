@@ -139,6 +139,7 @@ pitest {
         "getOrElse", "getOrPut", "merge", "update", "forEachKey", "forEachValue",
         "pollFirstOrElse", "pollLastOrElse", "floorOrElse", "ceilingOrElse", "lowerOrElse", "higherOrElse",
         "forEachDescending", "forEachInRange",
+        "firstKeyOrElse", "lastKeyOrElse", "floorKeyOrElse", "ceilingKeyOrElse", "lowerKeyOrElse", "higherKeyOrElse",
     )
     threads = Runtime.getRuntime().availableProcessors()
     outputFormats = setOf("HTML", "XML")

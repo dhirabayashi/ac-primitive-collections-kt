@@ -2,7 +2,21 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `TreeSet` 4 クラスを追加)
+## 結果(最新: `TreeMap` 16 クラスを追加)
+
+2026-12-28 に、`TreeMap`(`KTypeVTypeTreeMap.kt`、`KTypeVTypeTreeMapConversions.kt`)を加えて実行した結果です(1 回の実行)。
+
+`TreeMap` の生存変異は 48 件、8 種類で、すべて等価だと確認し、「確認済みの生存変異」の表に足しました。どれも `TreeSet` で確認したものと同じ形です。変換には生存変異がありません。同じ変異がクラスによって `SURVIVED` と `TIMED_OUT` のどちらにもなるので、16 クラスをまとめて、どのクラスでも `KILLED` にならなかった変異も調べました。上の 8 種類のほかは 3 種類(`kthNode` の範囲検査を消す、`nextNode` の条件の反転、`nodeBelow` の乗算を除算に)で、16 クラスとも `TIMED_OUT` です。探索や反復が終わらなくなる変異なので、正しい検出です。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 14445 |
+| TIMED_OUT(検出扱い) | 591 |
+| MEMORY_ERROR(検出扱い) | 3 |
+| SURVIVED | 666 |
+| スコア | 95.76%(参考値。ゲートには使わない) |
+
+### `TreeMap` を加える前の実行(`TreeSet` 4 クラスを追加)
 
 2026-12-27 に、`TreeSet`(`KTypeTreeSet.kt`、`KTypeTreeSetConversions.kt`)と `TreeSupport.kt` を加えて実行した結果です(テストを足した後の 2 回目の実行)。
 
@@ -172,3 +186,8 @@
 | `TreeSupport.kt` | `treeBalance` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | `right > 3 * left` と `left > 3 * right` を `>=` に(`TreeSupport.kt` の 51 行) | 重みがちょうど 3 倍のときにも回転する。回転後も重みの比は 3 倍以内に収まるので、木の形が変わるだけで平衡は保たれる。左右は対称で、片方は `TIMED_OUT` だった |
 | `KTypeVTypeHashMap.kt` | `insertAt`、`removeAt`、`rehash`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(143、230、272、287 行) | `KTypeHashSet.kt` と同じく、`modCount` は変化の有無だけを比較するので等価 |
 | `KTypeVTypeHashMap.kt` | `putAll` | `VoidMethodCallMutator` | `removed call to ac_primitive_collections/KTypeVTypeHashMap::ensureCapacity` | 1 | `putAll(other)` の事前の拡張を消す(292 行) | 続く `set` が必要な分だけ拡張する。変わるのは拡張の回数だけ |
+| `KTypeVTypeTreeMap.kt` | `insert`、`removeNode`、`clear` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | `modCount++` を `modCount--` に(245、393、406 行) | `KTypeTreeSet.kt` と同じく、`modCount` は変化の有無だけを比較するので等価 |
+| `KTypeVTypeTreeMap.kt` | `findNode`、`descend` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `key < x` を `<=` に(84、228 行) | 等しいときは直前の `==` の判定で抜けているので、ここには来ない |
+| `KTypeVTypeTreeMap.kt` | `newNode` | `MathMutator` | `Replaced long addition with subtraction` | 1 | `node + 1L` を `node - 1L` に(254 行) | `KTypeTreeSet.kt` の `newNode` と同じ理由で結果が同じ |
+| `KTypeVTypeTreeMap.kt` | `removeKth` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `i < before` を `<=` に(533 行) | 等しいときは直前の `i == before` の判定で抜けているので、ここには来ない |
+| `KTypeVTypeTreeMap.kt` | `takeStack` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `spare.size < path.size` を `<=` に(565 行) | `KTypeTreeSet.kt` の `takeStack` と同じ。毎回確保するだけで結果は同じ。確保が増えることは `AllocationTest` が検出する |
