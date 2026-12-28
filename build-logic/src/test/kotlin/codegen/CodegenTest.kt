@@ -44,6 +44,8 @@ class CodegenTest {
     private val hashSetTests = elementTypes.flatMap { listOf("${it}HashSetDifferentialTest", "${it}HashSetTest") }
     private val treeSets = elementTypes.flatMap { listOf("${it}TreeSet", "${it}TreeSetConversions") }
     private val treeSetTests = elementTypes.flatMap { listOf("${it}TreeSetDifferentialTest", "${it}TreeSetTest") }
+    private val treeMultisets = elementTypes.flatMap { listOf("${it}TreeMultiset", "${it}TreeMultisetConversions") }
+    private val treeMultisetTests = elementTypes.flatMap { listOf("${it}TreeMultisetDifferentialTest", "${it}TreeMultisetTest") }
     private val hashMapFiles = hashMaps.flatMap { listOf(it, "${it}Conversions") }
     private val hashMapTests = hashMaps.flatMap { listOf("${it}DifferentialTest", "${it}Test") }
     private val treeMapFiles = treeMaps.flatMap { listOf(it, "${it}Conversions") }
@@ -62,13 +64,13 @@ class CodegenTest {
 
     @Test
     fun generatesExactlyThePlannedLibraryFiles() {
-        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + hashMapFiles + treeMapFiles + arrays + heaps).toSet(), names(main))
+        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + treeMultisets + hashMapFiles + treeMapFiles + arrays + heaps).toSet(), names(main))
     }
 
     @Test
     fun generatesExactlyThePlannedTestFiles() {
         assertEquals(
-            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + hashMapTests + treeMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
+            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + treeMultisetTests + hashMapTests + treeMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
             names(test),
         )
     }

@@ -138,7 +138,7 @@ pitest {
         "mapToInt", "mapToLong", "mapToDouble", "mapToChar", "forEachUnordered",
         "getOrElse", "getOrPut", "merge", "update", "forEachKey", "forEachValue",
         "pollFirstOrElse", "pollLastOrElse", "floorOrElse", "ceilingOrElse", "lowerOrElse", "higherOrElse",
-        "forEachDescending", "forEachInRange",
+        "forEachDescending", "forEachInRange", "forEachDistinct",
         "firstKeyOrElse", "lastKeyOrElse", "floorKeyOrElse", "ceilingKeyOrElse", "lowerKeyOrElse", "higherKeyOrElse",
     )
     threads = Runtime.getRuntime().availableProcessors()

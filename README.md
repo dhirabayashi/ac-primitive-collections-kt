@@ -2,9 +2,9 @@
 
 AtCoder の Kotlin 向けに、ボクシングなしで使えるプリミティブ型コレクションを作るプロジェクトです。
 
-**開発中です。今は次のものが動きます。多重集合はまだありません。**
+**開発中です。今は次のものが動きます。**
 
-- `List`、`SubList`、`Deque`、`HashSet`、`TreeSet`(`kth`、`rank` 付き)、配列拡張(Int、Long、Double、Char)
+- `List`、`SubList`、`Deque`、`HashSet`、`TreeSet` と、重複を許す `TreeMultiset`(どちらも `kth`、`rank` 付き)、配列拡張(Int、Long、Double、Char)
 - 優先度付きキュー: 単純ヒープとインデックス付きヒープ(Int、Long、Double)、キーと値を持つペアヒープ
 - `HashMap`(キーと値の型の組み合わせ 19 種類)、`TreeMap`(16 種類。`kthKey`、`rank` 付き)
 

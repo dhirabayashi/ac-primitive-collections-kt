@@ -9,6 +9,8 @@ package ac_primitive_collections
  * Nodes are indices into parallel arrays. The children of `node` are `child[2 * node]` and `child[2 * node + 1]`, so a
  * side is 0 for left and 1 for right. `count[node]` is the size of its subtree. Node 0 stands for no node: its count
  * and children are always 0.
+ *
+ * A multiset also has `total[node]`, which counts every copy of the elements in the subtree. The others pass null.
  */
 
 /** The largest size of the arrays, which includes node 0. The array of children is twice as long. */
@@ -34,9 +36,15 @@ internal fun checkTreeInitialCapacity(capacity: Int): Int {
 internal fun treeStackSize(capacity: Int): Int = 3 * (Int.SIZE_BITS - Integer.numberOfLeadingZeros(capacity)) + 1
 
 /** Lifts the child of [node] on [side] above it and returns that child. */
-private fun treeLift(child: IntArray, count: IntArray, node: Int, side: Int): Int {
+private fun treeLift(child: IntArray, count: IntArray, total: IntArray?, node: Int, side: Int): Int {
     val up = child[2 * node + side]
-    child[2 * node + side] = child[2 * up + 1 - side]
+    val moved = child[2 * up + 1 - side]
+    if (total != null) {
+        val all = total[node]
+        total[node] = all - total[up] + total[moved]
+        total[up] = all
+    }
+    child[2 * node + side] = moved
     child[2 * up + 1 - side] = node
     count[up] = count[node]
     count[node] = count[child[2 * node]] + count[child[2 * node + 1]] + 1
@@ -44,7 +52,7 @@ private fun treeLift(child: IntArray, count: IntArray, node: Int, side: Int): In
 }
 
 /** Restores the balance at [node] and returns the root of its subtree. The parameters 3 and 2 are the ones proven to work. */
-private fun treeBalance(child: IntArray, count: IntArray, node: Int): Int {
+private fun treeBalance(child: IntArray, count: IntArray, total: IntArray?, node: Int): Int {
     // Long, because three times a weight can exceed an Int.
     val left = count[child[2 * node]] + 1L
     val right = count[child[2 * node + 1]] + 1L
@@ -52,21 +60,21 @@ private fun treeBalance(child: IntArray, count: IntArray, node: Int): Int {
     val down = child[2 * node + heavy]
     val inner = count[child[2 * down + 1 - heavy]] + 1L
     val outer = count[child[2 * down + heavy]] + 1L
-    if (inner >= 2 * outer) child[2 * node + heavy] = treeLift(child, count, down, 1 - heavy)
-    return treeLift(child, count, node, heavy)
+    if (inner >= 2 * outer) child[2 * node + heavy] = treeLift(child, count, total, down, 1 - heavy)
+    return treeLift(child, count, total, node, heavy)
 }
 
 /**
  * Adds [delta] to the counts of the first [depth] nodes of [path], which starts at the root, and balances them from
- * the bottom. There must be at least one. Returns the new root.
+ * the bottom. There must be at least one. Returns the new root. [total] must already be right for the new tree.
  */
-internal fun treeClimb(child: IntArray, count: IntArray, path: IntArray, depth: Int, delta: Int): Int {
+internal fun treeClimb(child: IntArray, count: IntArray, path: IntArray, depth: Int, delta: Int, total: IntArray? = null): Int {
     var top = 0
     var d = depth - 1
     while (d >= 0) {
         val node = path[d]
         count[node] += delta
-        top = treeBalance(child, count, node)
+        top = treeBalance(child, count, total, node)
         if (d > 0 && top != node) treeReplaceChild(child, path[d - 1], node, top)
         d--
     }
