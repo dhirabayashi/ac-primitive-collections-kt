@@ -193,6 +193,18 @@ class DoubleTreeSetTest {
     }
 
     @Test
+    fun aCopyReusesRemovedNodesToo() {
+        val set = DoubleTreeSet(10)
+        for (i in 0 until 10) set.add(v(i))
+        for (i in 0 until 5) set.remove(v(i))
+        val copy = set.copy()
+        val keys = copy.keys
+        for (i in 0 until 5) copy.add(v(i))
+        assertTrue(keys === copy.keys)
+        assertSet(copy, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
+    }
+
+    @Test
     fun iterationVisitsEveryElementOnce() {
         for (values in listOf(intArrayOf(), intArrayOf(0), intArrayOf(7), intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9))) {
             val set = setOfInts(*values)

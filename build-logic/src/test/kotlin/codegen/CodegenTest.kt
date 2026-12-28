@@ -46,6 +46,8 @@ class CodegenTest {
     private val treeSetTests = elementTypes.flatMap { listOf("${it}TreeSetDifferentialTest", "${it}TreeSetTest") }
     private val hashMapFiles = hashMaps.flatMap { listOf(it, "${it}Conversions") }
     private val hashMapTests = hashMaps.flatMap { listOf("${it}DifferentialTest", "${it}Test") }
+    private val treeMapFiles = treeMaps.flatMap { listOf(it, "${it}Conversions") }
+    private val treeMapTests = treeMaps.flatMap { listOf("${it}DifferentialTest", "${it}Test") }
     private val arrays = elementTypes.map { "${it}ArrayExtensions" }
 
     // Section 5.1 leaves Char out of the heaps.
@@ -60,13 +62,13 @@ class CodegenTest {
 
     @Test
     fun generatesExactlyThePlannedLibraryFiles() {
-        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + hashMapFiles + arrays + heaps).toSet(), names(main))
+        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + hashMapFiles + treeMapFiles + arrays + heaps).toSet(), names(main))
     }
 
     @Test
     fun generatesExactlyThePlannedTestFiles() {
         assertEquals(
-            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + hashMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
+            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + hashMapTests + treeMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
             names(test),
         )
     }

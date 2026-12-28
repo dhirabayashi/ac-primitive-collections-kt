@@ -206,6 +206,9 @@ class KTypeVTypeHashMap/*<K, V>*/ private constructor(
     /**
      * Puts [value] if [key] is missing, and otherwise the result of [remapping] on the old value and [value], as
      * `MutableMap.merge` does. Returns the new value. Changing the map from [remapping] throws `ConcurrentModificationException`.
+//#if V_OBJ
+     * Unlike there, `null` is a value like any other: [remapping] gets it as the old value, and may return it.
+//#endif
      */
     inline fun merge(key: KType, value: VType, remapping: (old: VType, value: VType) -> VType): VType {
         val slot = findSlot(key)
@@ -418,6 +421,9 @@ class KTypeVTypeHashMap/*<K, V>*/ private constructor(
      * For `for ((key, value) in map)`. Every step returns the same [Cursor], so an entry kept past its step changes.
      * Fails fast if keys are added or removed, at the next step: [Cursor.key] and [Cursor.value] read after such a
      * change, in the same step, may give another entry. Destructuring reads both at the start of the step. Prefer [forEach] where the first run's allocation matters.
+//#if V_OBJ
+     * After such a change, [Cursor.value] may also be `null`.
+//#endif
      */
     operator fun iterator(): Cursor = Cursor()
 
