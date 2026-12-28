@@ -240,8 +240,8 @@ val c = map.findSlot(k); if (c >= 0) map.valueAt(c)
 
 | 方向 | API |
 |---|---|
-| 標準コレクションへ | `IntList` / `IntDeque` → `toList()`、`toMutableList()`。`IntHashSet` / `IntTreeSet` → `toSet()`、`toMutableSet()`。`IntIntHashMap` / `IntIntTreeMap` → `toMap()`、`toMutableMap()`。ヒープ → `toUnorderedList()`、`toSortedList()` |
-| 標準コレクションから | `Iterable<Int>.toIntList()`、`Iterable<Int>.toIntHashSet()`、`Iterable<Int>.toIntTreeSet()`、`Map<Int, Int>.toIntIntHashMap()`、`Map<Int, Int>.toIntIntTreeMap()` など。`addAll(Iterable<Int>)` |
+| 標準コレクションへ | `IntList` / `IntDeque` → `toList()`、`toMutableList()`。`IntHashSet` / `IntTreeSet` → `toSet()`、`toMutableSet()`。`IntTreeMultiset` → `toList()`、`toMutableList()`(重複を残すため)。`IntIntHashMap` / `IntIntTreeMap` → `toMap()`、`toMutableMap()`。ヒープ → `toUnorderedList()`、`toSortedList()` |
+| 標準コレクションから | `Iterable<Int>.toIntList()`、`Iterable<Int>.toIntHashSet()`、`Iterable<Int>.toIntTreeSet()`、`Iterable<Int>.toIntTreeMultiset()`、`Map<Int, Int>.toIntIntHashMap()`、`Map<Int, Int>.toIntIntTreeMap()` など。`addAll(Iterable<Int>)` |
 | 配列・範囲から(ボクシングなし) | `IntArray.toIntList()`、`IntProgression.toIntList()`、`addAll(IntProgression)` など。`IntProgression` は `1..n`、`1..n step 2`、`n downTo 1` のすべてを受ける。受け手が `IntRange` だと `step` と `downTo` は `Iterable` 版に解決され、警告なしでボクシングする。ACL は配列を受け取るので、`toIntArray()` と合わせて最も重要な経路 |
 
 **`Iterable` を受ける API には、範囲を受ける版を必ず並べます。** 対象は `Int`、`Long`、`Char` です(`toIntHashSet` など、これから作るものも含みます)。ボクシングはライブラリの中で起きるので、利用コードの検査では見えません。`SourceRulesTest` の `iterableOverloadsHaveProgressionOverloads` が、同じファイルに範囲版がないことを検出します。
@@ -280,12 +280,12 @@ Kotlin の演算子と慣用表現を一通りサポートします。**標準�
 | `k in m`、`k !in m` | Map | キーの存在確認 |
 | `a + x`、`a + b` | List、Deque、Set、Multiset | 要素や別のコレクションを加えた**新しい**コレクション |
 | `m + other` | Map | 同上(同じキーは右側を優先) |
-| `a - x`、`a - b` | List、Deque、Set、Multiset | 除いた**新しい**コレクション(List の `- x` は標準と同じく最初の 1 個のみ) |
+| `a - x`、`a - b` | List、Deque、Set、Multiset(`a - x` のみ、§5.7.3) | 除いた**新しい**コレクション(`- x` で除くのは、List では標準と同じく最初の 1 個のみ、Multiset では 1 個のみ) |
 | `m - k` | Map | キーを除いた新しい Map |
-| `a += x`、`a -= x` | 上記の可変版 + ヒープの `+=` | その場で変更 |
+| `a += x`、`a -= x` | 上記の可変版 + ヒープの `+=` | その場で変更(除く範囲は `a - x` と同じ) |
 | `s1 union s2`、`intersect`、`subtract` | Set | 集合演算 |
 | `b1 and b2`、`or`、`xor`、`shl`、`shr`、`inv()` | FixedBitSet | ビット演算 |
-| `for (x in c)` | List、Deque、Set、FixedBitSet、FastSet | 反復 |
+| `for (x in c)` | List、Deque、Set、Multiset、FixedBitSet、FastSet | 反復 |
 | `for ((k, v) in m)` | Map | 反復(カーソル方式、下記) |
 | `val (a, b) = pair` | `IntPair` | 分解 |
 | `val (a, b) = list` | List | 先頭要素の分解(`component1`〜`component5`) |
@@ -670,6 +670,28 @@ while (queue.isNotEmpty()) {
 - **持たないもの:** 値を返す `pollFirst` の類(上記)、サブマップビュー(§5.7)、`retainIf`(`removeIf` の条件を反転すれば足りる)。
 - **大きさ:** `IntIntTreeMap` だけを使う短い提出は、`./bundle -p` 相当の出力で約 36.9 KB です。jar は 952,580 バイトで、予算(§7.6)の 1.5 MB に収まっています。
 - **Kotlin デーモンのメモリを 2 GB にしました(`gradle.properties`)。** 16 クラス分のテストが増え、既定の 512 MB では、テスト全体を最初からコンパイルするとメモリ不足で失敗したためです。差分だけのコンパイルでは起きないので、手元の `check` では気づけませんでした。
+
+#### 5.7.3 `TreeMultiset` の実装で決めたこと(2026-12-28)
+
+テンプレートは `templates/KTypeTreeMultiset.kt` と、標準コレクションとの変換を分けた `templates/KTypeTreeMultisetConversions.kt` です。4 型(Int、Long、Double、Char)を生成します。木の方式、反復のスタック、範囲の指定は `TreeSet`(§5.7.1)と同じで、端、近傍、順序統計の名前も揃えました。
+
+| 分類 | 操作 |
+|---|---|
+| 追加と削除 | `add(x)`、`add(x, count)`、`removeOne(x)`(あったかどうかを返す)、`removeAll(x)`(消した個数を返す)、`s += x`(1 個足す)、`s -= x`(1 個消す)、`removeIf`、`clear`(O(1)) |
+| 個数 | `size`(重複込み)、`distinctSize`、`count(x)`、`x in s` |
+| 端、近傍 | `TreeSet` と同じ。`pollFirst`、`pollLast` は 1 個だけ消す |
+| 順序統計 | `kth`、`rank`、`countInRange`、`removeKth`。どれも重複込みで数え、`removeKth` は 1 個だけ消す |
+| 反復 | `forEach`、`forEachDescending`、`forEachInRange`、`for (x in s)` は重複の分だけ、`forEachDistinct { x, count -> }` は値ごとに 1 回 |
+| その他 | `isEmpty`、`isNotEmpty`、`ensureCapacity`(値の種類の数)、`addAll`(配列、範囲、`Iterable`、多重集合)、`+` と `+=`(値、多重集合)、`-`(値)、`copy`、`equals`、`hashCode`、`joinToString`、`toIntArray`(重複込み)、`toDistinctIntArray`、`toList`、`toMutableList`、`intTreeMultisetOf`、配列、範囲、`Iterable` からの `toIntTreeMultiset` |
+
+- **同じ値は 1 つのノードにまとめます。** 部分木ごとに、平衡に使うノード数(`count`)と、順位に使う重複込みの個数(`total`)を持ちます。同じ値がいくつあっても木は大きくならず、`add(x, count)` も個数によらず O(log n) です。ノードごとの個数は、`total` から左右の子の `total` を引けば求まるので、別の配列は持ちません。
+- **`TreeSupport.kt` の回転は、`total` があれば一緒に直します。** `TreeSet` と `TreeMap` は渡しません。手元の比較(`IntTreeSet`、20 万要素の追加、順位、削除。変更の前後で 12 回ずつ)では、1 回目の中央値が 115.6 ms と 116.7 ms、プロセス内の最良値の中央値が 104.5 ms と 108.9 ms でした。1 回目の差は約 1%、最良値の差は約 4% で、平衡の処理を多重集合用に複製するほどではないと判断しました。原因は調べていません。ジャッジの値ではありません。
+- **`remove(x)` は作りません。** 1 個だけ消すのか全部消すのかが名前からわからないためです。C++ の `multiset::erase(x)` は全部を、Java や Kotlin の `remove(x)` は 1 個を消します。`s -= x` は `MutableList` と同じく 1 個です。
+- **`size` は Int で、合計が `Int.MAX_VALUE` を超える追加は例外です。** 黙って負の数になるのを避けるためです。多重集合を足す `addAll` は、足す前に確かめます。`add(x, count)` は、`count` が負なら例外、0 なら何もしません。
+- **多重集合どうしの差、和集合、共通部分は作りません。** 個数の扱いに複数の流儀があり、取り違えると誤答になるためです。`+` と `addAll` は個数を足すだけなので、あります。
+- **`removeIf` は、値ごとに 1 回だけ条件を呼び、合えばその値を全部消します。**
+- **`hashCode` は、値と個数を昇順に混ぜます。** 値のハッシュと個数の XOR を足し合わせる方法では、`Double` の `{0, 0, 1}` と `{0, 1, 1}` が同じ値になりました。
+- **大きさ:** `IntTreeMultiset` だけを使う短い提出は、`./bundle -p` の出力で約 36.0 KB です。jar は 1,023,968 バイトで、予算(§7.6)の 1.5 MB に収まっています。
 
 ### 5.8 周辺機能
 
@@ -1193,6 +1215,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | 方式の比較実験 | 完了(2026-12-27)。重み平衡木とカウント付き B+ 木を Int キーで書き、`TreeSet` との照合を通した(`e2e/experiments/compare-tree`)。AtCoder のコードテストで比べ、計測前に決めた条件を B+ 木が満たさなかったので、重み平衡木に決めた(`docs/judge-env.md` §14) |
 | `TreeSet` | 実装済み(2026-12-27)。Int、Long、Double、Char の 4 型と変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.1。E2E の `e2e/usage/treeset-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
 | `TreeMap` | 実装済み(2026-12-28)。§5.1 の 16 クラスと変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.2。E2E の `e2e/usage/treemap-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
+| `TreeMultiset` | 実装済み(2026-12-28)。Int、Long、Double、Char の 4 型と変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.3。E2E の `e2e/usage/treemultiset-all` を足した。AtCoder への提出は、Phase 4 の終わりにまとめて行う |
 
 **完了条件**: `java.util.TreeMap` に対する差分テスト、順序統計の参照モデル(ソート済み配列)との一致、代表問題の AC。
 

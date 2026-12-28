@@ -288,6 +288,46 @@ class AllocationTest {
     }
 
     @Test
+    fun treeMultisetWithinCapacity() {
+        val ints = IntTreeMultiset(101)
+        assertReachesZeroAllocation("int tree multiset") {
+            for (i in 0 until 100) ints.add(i * 7919 % 101, 2)
+            for (i in 0 until 100) sink += ints.count(i)
+            sink += ints.first() + ints.last() + ints.kth(5) + ints.rank(50) + ints.countInRange(10, 20) + ints.floor(50)
+            ints.forEach { sink += it }
+            ints.forEachDescending { sink += it }
+            ints.forEachInRange(10, 20) { sink += it }
+            ints.forEachDistinct { x, copies -> sink += x * copies }
+            for (i in 0 until 50) ints.removeOne(i)
+            for (i in 0 until 50) sink += ints.removeAll(i)
+            sink += ints.pollFirst() + ints.removeKth(3)
+            ints.clear()
+        }
+        val longs = LongTreeMultiset(100)
+        assertReachesZeroAllocation("long tree multiset") {
+            for (i in 0 until 100) longs += i * 7919L
+            for (i in 0 until 100) longs -= i * 7919L
+        }
+        val doubles = DoubleTreeMultiset(100)
+        assertReachesZeroAllocation("double tree multiset") {
+            for (i in 0 until 100) doubles.add(i / 2 * 0.5)
+            while (doubles.isNotEmpty()) if (doubles.pollLast() > 1.0) sink++
+        }
+        val chars = CharTreeMultiset(26)
+        assertReachesZeroAllocation("char tree multiset") {
+            for (c in "abracadabra") chars.add(c)
+            sink += chars.count('a')
+            chars.clear()
+        }
+    }
+
+    @Test
+    fun forOverTreeMultiset() {
+        val set = intTreeMultisetOf(0, 1, 1, 2, 3, 5, 5, 5)
+        assertReachesZeroAllocation("for in tree multiset") { for (x in set) sink += x }
+    }
+
+    @Test
     fun treeMapWithinCapacity() {
         val ints = IntIntTreeMap(101)
         assertReachesZeroAllocation("int tree map") {
