@@ -1,7 +1,7 @@
 # ac-primitive-collections-kt 計画書
 
 - 作成日: 2026-11-05
-- 状態: Phase 4(ツリー)の途中。公開タグは `v0.6.0`。進捗は §11
+- 状態: Phase 4(ツリー)まで完了。公開タグは `v0.6.0`。進捗は §11
 - 対象: AtCoder の Kotlin 言語環境で使う、プリミティブ型特化コレクションライブラリ
 
 ---
@@ -1219,7 +1219,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | `TreeMap` | 実装済み(2026-12-28)。§5.1 の 16 クラスと変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.2。E2E の `e2e/usage/treemap-all` を足した。AtCoder への提出は、下の「代表問題」にまとめた |
 | `TreeMultiset` | 実装済み(2026-12-28)。Int、Long、Double、Char の 4 型と変換を生成。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.7.3。E2E の `e2e/usage/treemultiset-all` を足した。AtCoder への提出は、下の「代表問題」にまとめた |
 | 代表問題 | 完了(2026-12-28)。ABC 298 C を、`TreeSet`、`TreeMap`、`TreeMultiset` を 1 つずつ使う解答で提出し、AC、683 ms(`docs/judge-env.md` §15)。E2E の `e2e/usage/abc298c` を足した |
-| `java.util` との比較(S5) | 未実施(`docs/judge-env.md` §14) |
+| `java.util` との比較(S5) | 完了(2026-12-29)。15 万要素の 1 回目で、`IntTreeSet` が 1.51 倍、`IntIntTreeMap` が 1.53 倍、`LongTreeMultiset` が 1.33 倍速い(`docs/judge-env.md` §16) |
 
 **完了条件**: `java.util.TreeMap` に対する差分テスト、順序統計の参照モデル(ソート済み配列)との一致、代表問題の AC。
 
@@ -1343,7 +1343,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | コンパイル時間の上限 | 未確認。公式の記載は見つからない(下記)。増え方の参考値は `docs/judge-env.md` | 後回し。Phase 4 でツリーを入れるときか、実際の提出が大きくなったとき(`e2e/experiments/size-probe.py` のファイルをコードテストで確認。手作業なので依頼は最小限にする) |
 | ソース長の上限 | 未確認。86,723 バイトの提出は AC した(`docs/judge-env.md` §15)。公式の記載は見つからない(下記)。512 KiB は個人の記事で見つけた値で、公式の裏付けはない | 同上 |
 | `nextCapacity` の拡張率 | 暫定で 1.5 倍 | 未実施。Phase 2 以降(`e2e/experiments/GrowthRate.kt`) |
-| `java.util` との 1 回実行の比較(S5) | `IntList` は 10^6 要素で 2.1 倍速い(`docs/judge-env.md` §6)。`LongIntMinHeap` は実行時間全体で 1.4 倍速い(同 §7)。argsort は 20 万要素の 1 回目で、Int キーが 1.4〜2.1 倍、Long キーが 3.3〜4.2 倍速い(同 §9)。`IntIntHashMap` と `LongHashSet` は 30 万要素の 1 回目で 2.10〜5.88 倍速い(同 §11)。他のコレクションは各 Phase で確認 | 各 Phase |
+| `java.util` との 1 回実行の比較(S5) | `IntList` は 10^6 要素で 2.1 倍速い(`docs/judge-env.md` §6)。`LongIntMinHeap` は実行時間全体で 1.4 倍速い(同 §7)。argsort は 20 万要素の 1 回目で、Int キーが 1.4〜2.1 倍、Long キーが 3.3〜4.2 倍速い(同 §9)。`IntIntHashMap` と `LongHashSet` は 30 万要素の 1 回目で 2.10〜5.88 倍速い(同 §11)。ツリー 3 種類は 15 万要素の 1 回目で 1.33〜1.53 倍速い(同 §16)。他のコレクションは各 Phase で確認 | 各 Phase |
 | メモリの目標(`java.util` 比 1/3 以下) | 未確認。プロセス全体では 0.67 倍だが JVM の基礎分を含む | Phase 2 |
 | `add` の n = 10^6 での速度 | `modCount` の有無と関係なく、同じ構造の比較クラスより約 1.5 倍遅い(0.40 と 0.55〜0.68 ops/ms)。原因は未解明。`ArrayList`(0.25)には勝つ。値は arm64 の JMH だけで、判断には使えない(§7.6) | x64 の CI で JMH を確認するとき |
 | コードテストと本番のジャッジが同じ構成か | 未確認。コードテストの実測は `docs/judge-env.md` | 確認手段なし |
