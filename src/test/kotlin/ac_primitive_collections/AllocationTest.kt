@@ -12,6 +12,8 @@ import kotlin.test.assertTrue
  *
  * A failing cold run does not count: the JIT removes iterators only after warm-up, and this test
  * JVM compiles in the background, so each operation gets many attempts and must reach zero once.
+ * Each attempt measures the warm loop itself. A separate call after the loop can stay in slower code
+ * that keeps the iterator, because the JIT copies the operation into the loop and the original goes cold.
  */
 class AllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -26,15 +28,16 @@ class AllocationTest {
         return threads.getThreadAllocatedBytes(threadId) - before
     }
 
+    private fun runLoop(block: () -> Unit) = repeat(CALLS_PER_ATTEMPT) { block() }
+
     private fun assertReachesZeroAllocation(name: String, attempts: Int = 400, block: () -> Unit) {
         val overhead = (0 until 1000).minOf { allocated { } }
         var smallest = Long.MAX_VALUE
         for (attempt in 0 until attempts) {
-            repeat(2000) { block() }
-            smallest = minOf(smallest, allocated(block) - overhead)
+            smallest = minOf(smallest, allocated { runLoop(block) } - overhead)
             if (smallest <= 0) break
         }
-        assertEquals(0, maxOf(smallest, 0), "$name allocated $smallest bytes after warm-up")
+        assertEquals(0, maxOf(smallest, 0), "$name allocated $smallest bytes in $CALLS_PER_ATTEMPT calls after warm-up")
     }
 
     private var escaped: Any? = null
@@ -516,5 +519,9 @@ class AllocationTest {
         assertReachesZeroAllocation("long aggregates") { sink += longs.sum() + longs.min() + longs.lowerBound(3L) }
         assertReachesZeroAllocation("double aggregates") { sink += (doubles.sum() + doubles.min()).toLong() + doubles.lowerBound(3.0) }
         assertReachesZeroAllocation("char aggregates") { sink += chars.min().code + chars.lowerBound('c') }
+    }
+
+    private companion object {
+        const val CALLS_PER_ATTEMPT = 2000
     }
 }

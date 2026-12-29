@@ -61,8 +61,24 @@ val templateCheck by sourceSets.creating {
     kotlin.srcDir("src/main/kotlin")
 }
 
+// The coverage agent grows the bytecode until the JIT can no longer remove some iterators, so the allocation test
+// runs in a JVM of its own, without the agent (section 7.3).
+val allocationTestClass = "ac_primitive_collections.AllocationTest"
+
+tasks.test {
+    filter { excludeTestsMatching(allocationTestClass) }
+}
+
+val allocationTest by tasks.registering(Test::class) {
+    description = "Checks that warm hot paths allocate nothing."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching(allocationTestClass) }
+}
+
 tasks.check {
-    dependsOn("checkGenerated", tasks.named(templateCheck.getCompileTaskName("kotlin")))
+    dependsOn("checkGenerated", tasks.named(templateCheck.getCompileTaskName("kotlin")), allocationTest)
 }
 
 // ---- The release jar. See docs/PLAN.md, section 10.2. ----
@@ -83,6 +99,7 @@ tasks.jar {
 kover {
     currentProject {
         sources { excludedSourceSets.add("templateCheck") }
+        instrumentation { disabledForTestTasks.add("allocationTest") }
     }
     reports {
         filters {
@@ -125,7 +142,7 @@ pitest {
     junit5PluginVersion = "1.2.2"
     targetClasses = setOf("ac_primitive_collections.*")
     // Allocation depends on the JIT, and the toolchain test does not touch the library.
-    excludedTestClasses = setOf("ac_primitive_collections.AllocationTest", "ac_primitive_collections.JudgeToolchainTest", "ac_primitive_collections.SourceRulesTest")
+    excludedTestClasses = setOf(allocationTestClass, "ac_primitive_collections.JudgeToolchainTest", "ac_primitive_collections.SourceRulesTest")
     // Compiler-generated null checks.
     avoidCallsTo = setOf("kotlin.jvm.internal")
     // Inline bodies run from the caller's copy, so a mutation of the original cannot be observed.
