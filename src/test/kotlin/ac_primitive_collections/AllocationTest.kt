@@ -576,6 +576,24 @@ class AllocationTest {
         assertReachesZeroAllocation("for in fast set") { for (i in set) sink += i }
     }
 
+    @Test
+    fun csrGraphs() {
+        val plain = undirectedGraph(100) { for (i in 0 until 300) addEdge(i % 100, i * 7 % 100) }
+        val weighted = directedLongGraph(100) { for (i in 0 until 300) addEdge(i % 100, i * 7 % 100, i.toLong()) }
+        assertReachesZeroAllocation("graph neighbors") {
+            val v = (sink++).toInt() and 63
+            plain.forEachNeighbor(v) { sink += it }
+            plain.forEachEdge(v) { to, id -> sink += to + id }
+            weighted.forEachNeighbor(v) { to, weight -> sink += to + weight }
+            weighted.forEachEdge(v) { to, weight, id -> sink += to + weight + id }
+        }
+        assertReachesZeroAllocation("graph positions") {
+            val v = (sink++).toInt() and 63
+            for (i in weighted.start(v) until weighted.end(v)) sink += weighted.to(i) + weighted.weight(i) + weighted.edgeId(i)
+            sink += plain.degree(v)
+        }
+    }
+
     private companion object {
         const val CALLS_PER_ATTEMPT = 2000
     }

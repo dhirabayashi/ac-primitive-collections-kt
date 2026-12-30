@@ -344,7 +344,8 @@ K はキー、V は値です。ソース上で約 100 クラスを見込みま�
 | `TreeSet` | Int, Long, Double, Char | 4 |
 | `TreeMultiset` | Int, Long, Double, Char | 4 |
 | `TreeMap` | K: Int, Long, Double, Char × V: Int, Long, Double, Obj | 16 |
-| 単独クラス | `FixedBitSet`、`FastSet`、`CsrGraph`、`IntPair` など | 数個 |
+| `CsrGraph` | 重みなし、Int、Long | 3 |
+| 単独クラス | `FixedBitSet`、`FastSet`、`IntPair` など | 数個 |
 
 - `UInt` / `ULong`: v1 では対象外です。生成器の型定義は拡張可能にしておき、需要があれば追加します。
 - **`Float`、`Short`、`Byte`、`Boolean` のコレクションは作りません。** AtCoder で使う予定がないためです。必要になったら `IntList` や `FixedBitSet` などで代用します。`Boolean` は Map の値にもしません(`HashSet` で表せます)。
@@ -700,7 +701,7 @@ while (queue.isNotEmpty()) {
 | `IntPair` | `@JvmInline value class(val packed: Long)`。`first`、`second`、順序保存パック(下位側の符号ビットを反転し、辞書式順序と Long の順序を一致させる) |
 | `FixedBitSet` | 長さ固定のビット列(§5.8.1)。`java.util.BitSet` にはシフトがない |
 | `FastSet` | 64 分木で `[0, N)` の整数集合を管理(§5.8.4)。`floor` / `ceiling` が実質定数時間 |
-| `CsrGraph` | 辺を入れてから一括構築する隣接配列。`forEachNeighbor(v) { }`、`degree`、重み付き(Long、Int)、有向 / 無向 |
+| `CsrGraph` | 辺を入れてから一括構築する隣接配列(§5.8.5)。`forEachNeighbor(v) { }`、`degree`、重み付き(Long、Int)、有向 / 無向 |
 | 配列拡張 | `IntArray.lowerBound`、`upperBound`、`argsort`、`argsortBy`、`sortBy`、`sortWith`、`dedupe`、`compress`(座標圧縮)、`nextPermutation`、`prefixSum` |
 
 #### 5.8.1 `FixedBitSet`
@@ -795,6 +796,35 @@ Kotlin には `<<` がないので、`shl` / `shr` は `Int` と同じ中置関�
 - **`equals` は、`limit` も同じときだけ等しいとします。** `FixedBitSet` と同じです。
 - **メモリは要素数によらず、約 `limit / 8` バイトです。** `clear` も `limit` に比例する時間がかかります。値が大きいときは座標圧縮します。
 - **大きさ:** `FastSet` だけを使う短い提出は、`./bundle -p` の出力で約 16.2 KB です。
+
+#### 5.8.5 `CsrGraph` の実装で決めたこと(2026-12-30)
+
+```kotlin
+val g = undirectedGraph(n) {              // 有向なら directedGraph(n)
+    repeat(m) { addEdge(nextInt() - 1, nextInt() - 1) }
+}
+g.forEachNeighbor(v) { to -> /* ... */ }
+```
+
+重みなしの `CsrGraph` は `src/main/kotlin/ac_primitive_collections/CsrGraph.kt` に手で書き、重み付きの `IntCsrGraph` と `LongCsrGraph` は `templates/KTypeCsrGraph.kt` から生成します(生成器の `GRAPH_TYPES`)。重み付きは `undirectedLongGraph(n) { addEdge(u, v, w) }` のように作ります。
+
+| 分類 | 操作 |
+|---|---|
+| 大きさ | `vertexCount`、`edgeCount`(無向辺は 1 本と数える)、`degree(v)`(有向なら出次数) |
+| 反復 | `forEachNeighbor(v) { to -> }`、`forEachEdge(v) { to, edgeId -> }`。重み付きは `{ to, weight -> }`、`{ to, weight, edgeId -> }` |
+| 位置での読み取り | `start(v)`、`end(v)`、`to(i)`、`weight(i)`、`edgeId(i)` |
+| 変換 | `reversed()` |
+
+- **辺を足せるのは、作る関数のラムダの中だけです。** 完成したグラフは変わりません。構築前に読む、構築後に足すといった誤りがコンパイルエラーになります。
+- **有向か無向かは、作る関数で決めます。** `addEdge` は 1 種類です。辺ごとに選ぶと取り違えやすく、真偽値の引数は意味が読み取りにくいためです。
+- **辺には、足した順に 0 から番号を振ります。** 無向辺は両方向で同じ番号です。橋の検出や、辺ごとに答えを出す問題で使います。`reversed()` の後も番号は変わりません。
+- **位置での読み取りは、再帰しない DFS のためです。** 頂点ごとに「どこまで見たか」を覚えられます。例は `e2e/usage/csr-graph-all` の橋の検出にあります。
+- **範囲外の頂点は、`addEdge` の時点で例外です。** `start` と `end` も頂点を検査します。`offsets` は 1 要素長いので、検査しないと範囲外の頂点が例外にならないことがあるためです。
+- **隣接の順は、辺を足した順です。多重辺はそのまま残します。** 無向の自己ループは、その頂点に 2 回現れます(次数は 2)。
+- **無向グラフの `reversed()` は、自分自身を返します。** 変更できないので、共有しても問題ありません。
+- **`Double` の重みは作りません。** `edgeId` で自分の配列を引けば代用できます。
+- **BFS やダイクストラなどのアルゴリズムは入れません。** コレクションの範囲を超えるためです。
+- **大きさ:** 短い提出は、`./bundle -p` の出力で、`CsrGraph` だけなら約 10.0 KB、`LongCsrGraph` なら約 14.5 KB です。
 
 ---
 
@@ -1269,7 +1299,8 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | `FixedBitSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.1。E2E の `e2e/usage/fixed-bitset-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
 | 座標圧縮 | Phase 2 の配列拡張で実装済み(`compress()`、§5.8.3) |
 | `FastSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.4。E2E の `e2e/usage/fast-set-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
-| `CsrGraph`、`IntPair` | 未着手 |
+| `CsrGraph` | 実装済み(2026-12-30)。重みなし、Int、Long の 3 クラス。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.5。E2E の `e2e/usage/csr-graph-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
+| `IntPair` | 未着手 |
 
 ### Phase 6: 1.0 リリース
 
