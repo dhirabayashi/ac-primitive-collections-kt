@@ -2,7 +2,21 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `FixedBitSet` を追加)
+## 結果(最新: `FastSet` を追加)
+
+2026-12-30 に、手書きの `FastSet.kt` を加えて実行した結果です(テストを足した後の、全体の実行)。
+
+先に `FastSet` だけに絞って実行し、生存した 5 件を確認しました。2 件はテストの不足でした。1 件は `above` の `value >= limit` を `>` にする変異で、`limit` と値がどちらも `Int.MAX_VALUE` のときに `value + 1` があふれ、先頭の要素を返す誤りです。もう 1 件は `hashCode` の `31 * limit` を除算にする変異で、`limit` が 0 のときに例外になる誤りです。`theLargestLimitWorks` と `aLimitOfZeroHoldsNothing` に検査を足して検出しています。残りの 3 件は結果に影響しないと確認し、「確認済みの生存変異」の表に足しました。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 16042 |
+| TIMED_OUT(検出扱い) | 586 |
+| MEMORY_ERROR(検出扱い) | 2 |
+| SURVIVED | 759 |
+| スコア | 95.64%(参考値。ゲートには使わない) |
+
+### `FastSet` を加える前の実行(`FixedBitSet` を追加)
 
 2026-12-30 に、手書きの `FixedBitSet.kt` を加えて実行した結果です(テストを足した後の、全体の実行)。
 
@@ -229,4 +243,7 @@
 | `KTypeTreeMultiset.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 2 | 値のハッシュか個数を、足す代わりに引く(682 行) | ハッシュの値そのものは約束していない。変異後も値と個数から決まるので、等しい多重集合のハッシュは等しい |
 | `FixedBitSet.kt` | `shlAssign`、`shrAssign`、`orShiftLeft` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `distance >= size` を `>` に(`FixedBitSet.kt` の 147、165、183 行) | `distance == size` のときは、打ち切らなくても全ビットが範囲の外へ出る。長さの内側に残るビットはなく、余りのビットは `clearTail` が消すので、結果が同じ |
 | `FixedBitSet.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | 長さとビットのハッシュを、足す代わりに引く(386 行) | ハッシュの値そのものは約束していない。変異後も長さとビットから決まるので、等しいビット列のハッシュは等しい |
+| `FastSet.kt` | `atLeast` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `value >= limit` を `>` に(`FastSet.kt` の 186 行) | `value == limit` のときは、打ち切らなくても、`limit` 以上のビットがどの段でも 0 なので見つからず、同じ -1 になる |
+| `FastSet.kt` | `below` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `value <= 0` を `<` に(216 行) | `value == 0` のときは `atMost(-1)` になり、同じ -1 を返す |
+| `FastSet.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | 上限と要素のハッシュを、足す代わりに引く(328 行) | `FixedBitSet.kt` の `hashCode` と同じ理由で、等しい集合のハッシュは等しい |
 | `KTypeTreeMultisetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(48 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |

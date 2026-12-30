@@ -699,7 +699,7 @@ while (queue.isNotEmpty()) {
 |---|---|
 | `IntPair` | `@JvmInline value class(val packed: Long)`。`first`、`second`、順序保存パック(下位側の符号ビットを反転し、辞書式順序と Long の順序を一致させる) |
 | `FixedBitSet` | 長さ固定のビット列(§5.8.1)。`java.util.BitSet` にはシフトがない |
-| `FastSet` | 64 分木で `[0, N)` の整数集合を管理。`floor` / `ceiling` が実質定数時間 |
+| `FastSet` | 64 分木で `[0, N)` の整数集合を管理(§5.8.4)。`floor` / `ceiling` が実質定数時間 |
 | `CsrGraph` | 辺を入れてから一括構築する隣接配列。`forEachNeighbor(v) { }`、`degree`、重み付き(Long、Int)、有向 / 無向 |
 | 配列拡張 | `IntArray.lowerBound`、`upperBound`、`argsort`、`argsortBy`、`sortBy`、`sortWith`、`dedupe`、`compress`(座標圧縮)、`nextPermutation`、`prefixSum` |
 
@@ -773,6 +773,28 @@ Kotlin には `<<` がないので、`shl` / `shr` は `Int` と同じ中置関�
 - **標準ライブラリにあるものは作りません。** `sort`、`sortDescending`、`reverse`、`shuffle`、`binarySearch`、`fill`、`copyOf` などです。
 - **バンドル:** `IntArray` を `sort` して `lowerBound` を呼ぶだけの 7 行の `Main.kt` で、`IntArrayExtensions.kt`、`IntComparator.kt`、`KeySort.kt`、`Support.kt` の 4 ファイル、14,530 バイトでした(同上)。配列拡張の依存はファイル単位なので、`lowerBound` だけを使っても、`sortWith` と `argsortBy` の依存先が入ります。
 - **貼り付けでの衝突:** 利用者が自分の `IntArray.lowerBound` を定義していると、貼り付けではコンパイルエラーになります(§8.3)。バンドラが検出して改名を求めます。
+
+#### 5.8.4 `FastSet` の実装で決めたこと(2026-12-30)
+
+型ごとの展開がないので、`src/main/kotlin/ac_primitive_collections/FastSet.kt` に手で書きました。`FastSet(n)` は `0 until n` の整数を入れる空の集合です。
+
+| 分類 | 操作 |
+|---|---|
+| 基本 | `add`、`remove`(どちらも変化の有無を返す)、`+=`、`-=`、`contains`(`in`)、`size`、`limit`、`isEmpty`、`isNotEmpty`、`clear`、`fill` |
+| 端 | `first`、`last`、`pollFirst`、`pollLast` と、それぞれの `*OrDefault`、`*OrElse` |
+| 近傍 | `floor`、`ceiling`、`lower`、`higher` と、それぞれの `*OrDefault`、`*OrElse`、`hasFloor` など |
+| 反復 | `forEach`、`forEachDescending`、`forEachInRange`、`for (x in s)` |
+| その他 | `copy`、`toIntArray`(昇順)、`toString`、`equals`、`hashCode` |
+
+- **操作の名前と意味は `IntTreeSet` に揃えました。** 値の範囲が限られるとわかったときに、生成の部分だけ書き換えれば済むようにするためです。見つからないときも、`FixedBitSet` のような -1 ではなく例外で、既定値がほしければ `floorOrDefault(x, -1)` などを使います(§4.3)。
+- **`kth`、`rank`、`countInRange` はありません。** 64 分木は個数を持たないためです。必要なら `IntTreeSet` を使います。
+- **範囲外の値を拒むのは `add` と `+=` だけです。** `remove` と `in` は `false`、近傍の探索はどの `Int` でも受け付けます。`floor(x - 1)` や `ceiling(x + 1)` を、端の確認なしで書けます。
+- **`size` は要素数で、値の上限は `limit` です。** `FixedBitSet` の `size` はビット列の長さなので、意味が違います。
+- **`fill()` は `0 until limit` をすべて入れます。** 使っていない番号の集合を作り、`remove` しながら `first()` を読めば mex になります。
+- **反復中の変更は検出しません。** `FixedBitSet` と同じで、今の位置より先の変更はそのまま反映されます。`IntTreeSet` は例外にするので、ここだけは違います。
+- **`equals` は、`limit` も同じときだけ等しいとします。** `FixedBitSet` と同じです。
+- **メモリは要素数によらず、約 `limit / 8` バイトです。** `clear` も `limit` に比例する時間がかかります。値が大きいときは座標圧縮します。
+- **大きさ:** `FastSet` だけを使う短い提出は、`./bundle -p` の出力で約 16.2 KB です。
 
 ---
 
@@ -1246,7 +1268,8 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 |---|---|
 | `FixedBitSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.1。E2E の `e2e/usage/fixed-bitset-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
 | 座標圧縮 | Phase 2 の配列拡張で実装済み(`compress()`、§5.8.3) |
-| `FastSet`、`CsrGraph`、`IntPair` | 未着手 |
+| `FastSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.4。E2E の `e2e/usage/fast-set-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
+| `CsrGraph`、`IntPair` | 未着手 |
 
 ### Phase 6: 1.0 リリース
 
