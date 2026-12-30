@@ -552,6 +552,30 @@ class AllocationTest {
         assertReachesZeroAllocation("for in bit set") { for (i in bits) sink += i }
     }
 
+    @Test
+    fun fastSet() {
+        val set = FastSet(5000).also { s -> for (i in 0 until 700) s.add(i * 7) }
+        assertReachesZeroAllocation("fast set updates") {
+            val i = (sink++).toInt() and 4095
+            if (!set.add(i)) set.remove(i)
+            set += i
+            set -= i
+            set.add(set.pollFirst() xor 1)
+            set.add(set.pollLast() xor 1)
+        }
+        set.add(2500)
+        assertReachesZeroAllocation("fast set searches") {
+            sink += set.first() + set.last() + set.floor(2600) + set.ceiling(2400) + set.lower(2600) + set.higher(2400)
+            sink += set.floorOrDefault(-1, -1) + set.higherOrElse(5000) { 1 }
+        }
+        assertReachesZeroAllocation("fast set forEach") {
+            set.forEach { sink += it }
+            set.forEachDescending { sink += it }
+            set.forEachInRange(100, 4000) { sink += it }
+        }
+        assertReachesZeroAllocation("for in fast set") { for (i in set) sink += i }
+    }
+
     private companion object {
         const val CALLS_PER_ATTEMPT = 2000
     }
