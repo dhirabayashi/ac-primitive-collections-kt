@@ -7,6 +7,7 @@ AtCoder の Kotlin 向けに、ボクシングなしで使えるプリミティ�
 - `List`、`SubList`、`Deque`、`HashSet`、`TreeSet` と、重複を許す `TreeMultiset`(どちらも `kth`、`rank` 付き)、配列拡張(Int、Long、Double、Char)
 - 優先度付きキュー: 単純ヒープとインデックス付きヒープ(Int、Long、Double)、キーと値を持つペアヒープ
 - `HashMap`(キーと値の型の組み合わせ 19 種類)、`TreeMap`(16 種類。`kthKey`、`rank` 付き)
+- `FixedBitSet`(シフトのできる固定長のビット列)
 
 ## 予定している内容
 

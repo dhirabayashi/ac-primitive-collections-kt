@@ -1,7 +1,7 @@
 # ac-primitive-collections-kt 計画書
 
 - 作成日: 2026-11-05
-- 状態: Phase 4(ツリー)まで完了。公開タグは `v0.6.0`。進捗は §11
+- 状態: Phase 4(ツリー)まで完了。Phase 5(周辺機能)の途中。公開タグは `v0.6.0`。進捗は §11
 - 対象: AtCoder の Kotlin 言語環境で使う、プリミティブ型特化コレクションライブラリ
 
 ---
@@ -734,6 +734,19 @@ Kotlin には `<<` がないので、`shl` / `shr` は `Int` と同じ中置関�
 - 末尾の余りビット: `inv`、`fill`、`shl` の後も `n` 以上のビットが 0 で、`cardinality` と `equals` が正しいこと
 - `orShiftLeft` と `a.orAssign(a)` のような、同じ配列を読み書きする操作の重なり
 
+**実装で決めたこと(2026-12-30)**
+
+型ごとの展開がないので、`src/main/kotlin/ac_primitive_collections/FixedBitSet.kt` に手で書きました。
+
+- **`i in b` は、範囲外なら `false` です。** `b[i]` は例外です。`in` は「集合に含まれるか」の問いで、範囲外の数は含まれないためです。
+- **範囲は `[from, to)` です。** `setRange`、`clearRange`、`flipRange` のどれも、`subList` と同じ書き方です。
+- **`nextSetBit`、`prevSetBit`、`prevClearBit` は、見つからなければ -1 です。`nextClearBit` だけは `size` を返します。** `java.util.BitSet` と同じです。`nextClearBit(0)` が、すべて埋まっているときも含めて mex になります。開始位置は `size` 以上でもよく、`prev` 側は -1 も受け付けます。`i + 1` や `i - 1` をそのまま渡せるようにするためです。
+- **`size` はビット列の長さで、`isEmpty()` は立っているビットがないことです。** `java.util.BitSet` の `isEmpty` と同じです。立っている個数は `cardinality()` です。
+- **反復中の変更は検出しません。** 反復は毎回、今の位置の次から探し直すので、後ろのビットの変更はそのまま反映されます。今のビットを消しながら回せます。`HashSet` と違って要素の位置が動かないので、見落としや 2 度見は起きません。
+- **`a or b shl k` は `(a or b) shl k` です。** Kotlin の中置関数は優先順位がすべて同じためで、`Int` でも同じです。黙って誤答になるので、KDoc に書きました。
+- **`toString()` は立っている位置を並べます**(`[0, 3]`)。
+- **大きさ:** `FixedBitSet` だけを使う短い提出は、`./bundle -p` の出力で約 17.2 KB です。
+
 #### 5.8.2 名前の衝突検査
 
 `java.util`、`kotlin`、`kotlin.collections`、ジャッジ導入済みライブラリの公開クラスと、本ライブラリの公開名が衝突しないことを CI で検査します。
@@ -1226,6 +1239,14 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 ### Phase 5: 周辺機能
 
 `IntPair`、`FixedBitSet`、`FastSet`、`CsrGraph`、座標圧縮。
+
+**Phase 5 の進捗**
+
+| 項目 | 状態 |
+|---|---|
+| `FixedBitSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.1。E2E の `e2e/usage/fixed-bitset-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
+| 座標圧縮 | Phase 2 の配列拡張で実装済み(`compress()`、§5.8.3) |
+| `FastSet`、`CsrGraph`、`IntPair` | 未着手 |
 
 ### Phase 6: 1.0 リリース
 
