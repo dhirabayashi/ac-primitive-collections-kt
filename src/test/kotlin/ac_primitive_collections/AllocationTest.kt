@@ -521,6 +521,37 @@ class AllocationTest {
         assertReachesZeroAllocation("char aggregates") { sink += chars.min().code + chars.lowerBound('c') }
     }
 
+    @Test
+    fun fixedBitSetInPlace() {
+        val a = FixedBitSet(1000).also { b -> for (i in 0 until 100) b.set(i * 7) }
+        val b = a shl 3
+        assertReachesZeroAllocation("bit set elements") {
+            val i = (sink++).toInt() and 511
+            a[i] = !a[i]
+            a.flip(i)
+            if (i in a) sink++
+        }
+        assertReachesZeroAllocation("bit set searches") { sink += a.nextSetBit(3) + a.nextClearBit(3) + a.prevSetBit(900) + a.prevClearBit(900) }
+        assertReachesZeroAllocation("bit set assignments") {
+            a.orShiftLeft(65)
+            a.shlAssign(3)
+            a.shrAssign(70)
+            a.xorAssign(b)
+            a.andAssign(b)
+            a.orAssign(b)
+            a.invAssign()
+            a.flipRange(5, 900)
+            sink += a.cardinality()
+        }
+    }
+
+    @Test
+    fun fixedBitSetLoops() {
+        val bits = FixedBitSet(1000).also { b -> for (i in 0 until 100) b.set(i * 7) }
+        assertReachesZeroAllocation("bit set forEachSetBit") { bits.forEachSetBit { sink += it } }
+        assertReachesZeroAllocation("for in bit set") { for (i in bits) sink += i }
+    }
+
     private companion object {
         const val CALLS_PER_ATTEMPT = 2000
     }

@@ -2,7 +2,21 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `TreeMultiset` 4 クラスを追加)
+## 結果(最新: `FixedBitSet` を追加)
+
+2026-12-30 に、手書きの `FixedBitSet.kt` を加えて実行した結果です(テストを足した後の、全体の実行)。
+
+先に `FixedBitSet` だけに絞って実行し、生存した 5 件を確認しました。1 件は、反復の `hasNext` の `next < 0` を `<= 0` にする変異で、テストの不足でした。`hasNext` が `true` を返した後に位置 0 のビットを消すと、`nextInt` が約束した値を返さなくなる誤りです。`aPromisedBitIsReturnedEvenIfItIsClearedFirst` を足して検出しています。残りの 4 件は結果に影響しないと確認し、「確認済みの生存変異」の表に足しました。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 15849 |
+| TIMED_OUT(検出扱い) | 585 |
+| MEMORY_ERROR(検出扱い) | 1 |
+| SURVIVED | 758 |
+| スコア | 95.59%(参考値。ゲートには使わない) |
+
+### `FixedBitSet` を加える前の実行(`TreeMultiset` 4 クラスを追加)
 
 2026-12-28 に、`TreeMultiset`(`KTypeTreeMultiset.kt`、`KTypeTreeMultisetConversions.kt`)を加えて実行した結果です(レビューの指摘でテストを足した後の実行)。`TreeSupport.kt` にも、重複込みの個数を回転で直す処理を足しています。
 
@@ -213,4 +227,6 @@
 | `KTypeTreeMultiset.kt` | `newNode` | `MathMutator` | `Replaced long addition with subtraction` | 1 | `node + 1L` を `node - 1L` に(248 行) | `KTypeTreeSet.kt` の `newNode` と同じ理由で結果が同じ |
 | `KTypeTreeMultiset.kt` | `takeStack` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `spare.size < path.size` を `<=` に(477 行) | `KTypeTreeSet.kt` の `takeStack` と同じ。毎回確保するだけで結果は同じ。確保が増えることは `AllocationTest` が検出する |
 | `KTypeTreeMultiset.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 2 | 値のハッシュか個数を、足す代わりに引く(682 行) | ハッシュの値そのものは約束していない。変異後も値と個数から決まるので、等しい多重集合のハッシュは等しい |
+| `FixedBitSet.kt` | `shlAssign`、`shrAssign`、`orShiftLeft` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `distance >= size` を `>` に(`FixedBitSet.kt` の 147、165、183 行) | `distance == size` のときは、打ち切らなくても全ビットが範囲の外へ出る。長さの内側に残るビットはなく、余りのビットは `clearTail` が消すので、結果が同じ |
+| `FixedBitSet.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | 長さとビットのハッシュを、足す代わりに引く(386 行) | ハッシュの値そのものは約束していない。変異後も長さとビットから決まるので、等しいビット列のハッシュは等しい |
 | `KTypeTreeMultisetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(48 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |
