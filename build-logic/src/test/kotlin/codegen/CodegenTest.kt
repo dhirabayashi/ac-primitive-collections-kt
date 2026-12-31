@@ -56,6 +56,9 @@ class CodegenTest {
     private val heapTypes = listOf("Int", "Long", "Double")
     private val heaps = heapTypes.flatMap { listOf("${it}MinHeap", "${it}MaxHeap", "${it}IndexedMinHeap", "${it}IndexedMaxHeap") }
 
+    // Section 5.8.5: the graph without weights is hand-written.
+    private val graphs = listOf("IntCsrGraph", "LongCsrGraph")
+
     private fun names(generated: Map<String, String>) =
         generated.keys.map { it.removePrefix("ac_primitive_collections/").removeSuffix(".kt") }.toSet()
 
@@ -64,13 +67,13 @@ class CodegenTest {
 
     @Test
     fun generatesExactlyThePlannedLibraryFiles() {
-        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + treeMultisets + hashMapFiles + treeMapFiles + arrays + heaps).toSet(), names(main))
+        assertEquals((pairHeaps + lists + conversions + deques + hashSets + treeSets + treeMultisets + hashMapFiles + treeMapFiles + arrays + heaps + graphs).toSet(), names(main))
     }
 
     @Test
     fun generatesExactlyThePlannedTestFiles() {
         assertEquals(
-            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + treeMultisetTests + hashMapTests + treeMapTests + (arrays + heaps).map { it + "Test" }).toSet(),
+            (pairHeaps.map { it + "Test" } + listTests + conversions.map { it + "Test" } + dequeTests + hashSetTests + treeSetTests + treeMultisetTests + hashMapTests + treeMapTests + (arrays + heaps + graphs).map { it + "Test" }).toSet(),
             names(test),
         )
     }

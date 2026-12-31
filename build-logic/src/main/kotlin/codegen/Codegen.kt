@@ -14,6 +14,18 @@ object Codegen {
     /** Element types of single-type heap templates. Section 5.1 leaves out Char: an IntMinHeap of codes does the job. */
     val HEAP_TYPES = GENERATED_TYPES - "Char"
 
+    /** A single-type template with this in its name is a graph, and its type is that of the weights. */
+    private const val GRAPH = "CsrGraph"
+
+    /** Weight types of graphs, from docs/PLAN.md section 5.8.5. The graph without weights is hand-written. */
+    val GRAPH_TYPES = listOf("Int", "Long")
+
+    private fun typesOf(templateName: String) = when {
+        MIN_HEAP in templateName -> HEAP_TYPES
+        GRAPH in templateName -> GRAPH_TYPES
+        else -> GENERATED_TYPES
+    }
+
     /**
      * Key and value types of each pair collection, from docs/PLAN.md section 5.1.
      * A pair template belongs to the collection whose name follows [PAIR_TEMPLATE_PREFIX] in its file name.
@@ -83,7 +95,7 @@ object Codegen {
                     }
                     continue
                 }
-                for (typeName in if (MIN_HEAP in template.name) HEAP_TYPES else GENERATED_TYPES) {
+                for (typeName in typesOf(template.name)) {
                     val spec = TYPE_SPECS.getValue(typeName)
                     val name = fileName.replace(TEMPLATE_PREFIX, spec.name)
                     result["ac_primitive_collections/$name"] = header(label) + TemplateEngine.expand(body, spec, maxHeap = maxHeap)

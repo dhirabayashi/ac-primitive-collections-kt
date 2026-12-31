@@ -2,7 +2,21 @@
 
 `./gradlew pitest` で生存した変異を 1 件ずつ確認した記録です(§7.1)。
 
-## 結果(最新: `FastSet` を追加)
+## 結果(最新: `CsrGraph` 3 クラスを追加)
+
+2026-12-30 に、手書きの `CsrGraph.kt` と、`KTypeCsrGraph.kt` から生成した `IntCsrGraph`、`LongCsrGraph` を加えて実行した結果です(テストを足した後の、全体の実行)。
+
+先にグラフだけに絞って実行し、生存した 3 件を確認しました。どれも `addEdge` です。1 件は `from >= vertexCount` を `>` にする変異で、テストの不足でした。誤った辺を受け付けても、後の構築で同じ種類の例外が出るので見逃していました。`aRejectedEdgeIsNotAdded` に検査を足して検出しています。もう 1 件は拡張の条件を否定する変異で、結果は正しいまま毎回コピーしていました。拡張後の大きさを配列の大きさから計算するように実装を変え、検出できるようにしました。残りの 1 件は結果に影響しないと確認し、「確認済みの生存変異」の表に足しました。
+
+| 状態 | 件数 |
+|---|---|
+| KILLED | 16146 |
+| TIMED_OUT(検出扱い) | 568 |
+| MEMORY_ERROR(検出扱い) | 4 |
+| SURVIVED | 776 |
+| スコア | 95.56%(参考値。ゲートには使わない) |
+
+### `CsrGraph` を加える前の実行(`FastSet` を追加)
 
 2026-12-30 に、手書きの `FastSet.kt` を加えて実行した結果です(テストを足した後の、全体の実行)。
 
@@ -246,4 +260,5 @@
 | `FastSet.kt` | `atLeast` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `value >= limit` を `>` に(`FastSet.kt` の 186 行) | `value == limit` のときは、打ち切らなくても、`limit` 以上のビットがどの段でも 0 なので見つからず、同じ -1 になる |
 | `FastSet.kt` | `below` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 1 | `value <= 0` を `<` に(216 行) | `value == 0` のときは `atMost(-1)` になり、同じ -1 を返す |
 | `FastSet.kt` | `hashCode` | `MathMutator` | `Replaced integer addition with subtraction` | 1 | 上限と要素のハッシュを、足す代わりに引く(328 行) | `FixedBitSet.kt` の `hashCode` と同じ理由で、等しい集合のハッシュは等しい |
+| `CsrGraph.kt` | `addEdge` | `MathMutator` | `Replaced long addition with subtraction` | 1 | `n + 1L` を `n - 1L` に(106 行) | `KTypeList.kt` の `add` と同じ。満杯のときだけ呼ばれ、`nextCapacity` は最低でも 1.5 倍(下限 8)を返すので結果が同じ |
 | `KTypeTreeMultisetConversions.kt` | `addAll` | `ConditionalsBoundaryMutator` | `changed conditional boundary` | 2 | コンパイラが生成する `step > 0` を `>= 0` に、`step < 0` を `<= 0` に(48 行) | `KTypeListConversions.kt` と同じ。プログレッションの `step` は 0 にならないので等価 |

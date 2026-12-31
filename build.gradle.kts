@@ -157,7 +157,8 @@ pitest {
         "pollFirstOrElse", "pollLastOrElse", "floorOrElse", "ceilingOrElse", "lowerOrElse", "higherOrElse",
         "forEachDescending", "forEachInRange", "forEachDistinct",
         "firstKeyOrElse", "lastKeyOrElse", "floorKeyOrElse", "ceilingKeyOrElse", "lowerKeyOrElse", "higherKeyOrElse",
-        "forEachSetBit",
+        "forEachSetBit", "forEachNeighbor", "forEachEdge",
+        "directedGraph", "undirectedGraph", "directedIntGraph", "undirectedIntGraph", "directedLongGraph", "undirectedLongGraph",
     )
     threads = Runtime.getRuntime().availableProcessors()
     outputFormats = setOf("HTML", "XML")
