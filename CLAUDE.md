@@ -4,7 +4,7 @@ AtCoder 用の、ボクシングしない Kotlin プリミティブコレクシ�
 
 ## 最初に読むもの
 
-- 設計と計画: `docs/PLAN.md`。現在地は「Phase 4 の進捗」、Phase 2 で積んだ作業は「Phase 2 の進捗」の下の「積んである作業」、未確認事項は §15 にあります。次に何をするかは指示を受けて決めます。指示なしに着手しません。
+- 設計と計画: `docs/PLAN.md`。現在地は「Phase 5 の進捗」、Phase 2 で積んだ作業は「Phase 2 の進捗」の下の「積んである作業」、未確認事項は §15 にあります。次に何をするかは指示を受けて決めます。指示なしに着手しません。
 - AtCoder での実測: `docs/judge-env.md`
 - 生存変異の確認: `docs/mutation-review.md`
 
@@ -33,7 +33,7 @@ reuse lint                                   # 未導入なら venv に pip inst
 
 - 解答用プロジェクトは `/Users/daiki/IdeaProjects/atcoder`(git 管理外)です。このリポジトリを `includeBuild` しています。提出コードは `./submit` でクリップボードに入ります。
 - `./submit -p` は練習用で、今の作業状態からバンドルします。
-- `./submit`(コンテスト用)は、チェックアウトの状態にかかわらず、`origin` にある最新のタグ(`v` と数字だけのもの)からバンドルします。今の最新は `v0.6.0`(Int、Long、Double、Char の `List`、`SubList`、`Deque`、型変換、配列拡張と、ペアヒープ 18 クラス、Int、Long、Double の単純ヒープとインデックス付きヒープ 12 クラス、`HashSet` 4 クラス、`HashMap` 19 クラス、`TreeSet` 4 クラス、`TreeMap` 16 クラス、`TreeMultiset` 4 クラス)です。ネットワークが必要です。手元の実行は作業ツリーのライブラリを使うので、提出と差があれば警告が出ます。バンドラ自体は今の作業ツリーのものが動きます。
+- `./submit`(コンテスト用)は、チェックアウトの状態にかかわらず、`origin` にある最新のタグ(`v` と数字だけのもの)からバンドルします。今の最新は `v0.7.0`(Int、Long、Double、Char の `List`、`SubList`、`Deque`、型変換、配列拡張と、ペアヒープ 18 クラス、Int、Long、Double の単純ヒープとインデックス付きヒープ 12 クラス、`HashSet` 4 クラス、`HashMap` 19 クラス、`TreeSet` 4 クラス、`TreeMap` 16 クラス、`TreeMultiset` 4 クラス、`IntPair`、`FixedBitSet`、`FastSet`、`CsrGraph` 3 クラス)です。ネットワークが必要です。手元の実行は作業ツリーのライブラリを使うので、提出と差があれば警告が出ます。バンドラ自体は今の作業ツリーのものが動きます。
 - コードテストのページは https://atcoder.jp/contests/abc340/custom_test などです。終了済みのコンテストのものを使います。ファイルは次のように作ります。
 
   ```sh
