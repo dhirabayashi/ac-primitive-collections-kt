@@ -2,6 +2,7 @@
 package bytecodecheck
 
 import bytecodecheck.fixtures.Annotated
+import bytecodecheck.fixtures.BoxesValueClass
 import bytecodecheck.fixtures.Clean
 import bytecodecheck.fixtures.HasBoxedField
 import bytecodecheck.fixtures.MakesPair
@@ -10,6 +11,8 @@ import bytecodecheck.fixtures.ReturnsNullable
 import bytecodecheck.fixtures.StoresLambda
 import bytecodecheck.fixtures.TakesBoxed
 import bytecodecheck.fixtures.UsesList
+import bytecodecheck.fixtures.UsesValueClass
+import bytecodecheck.fixtures.Wrapped
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,6 +98,18 @@ class BoxingCheckerTest {
     @Test
     fun flagsPair() {
         assertFlags("kotlin/Pair", library(MakesPair::class))
+    }
+
+    @Test
+    fun flagsBoxedValueClass() {
+        assertFlags("box-impl", library(BoxesValueClass::class))
+        assertFlags("box-impl", strict(BoxesValueClass::class))
+    }
+
+    @Test
+    fun valueClassWithoutBoxingIsClean() {
+        assertEquals(emptyList(), strict(UsesValueClass::class))
+        assertEquals(emptyList(), strict(Wrapped::class))
     }
 
     @Test

@@ -1,7 +1,7 @@
 # ac-primitive-collections-kt 計画書
 
 - 作成日: 2026-11-05
-- 状態: Phase 4(ツリー)まで完了。Phase 5(周辺機能)の途中。公開タグは `v0.6.0`。進捗は §11
+- 状態: Phase 4(ツリー)まで完了。Phase 5(周辺機能)は実装まで完了し、AtCoder での実測が残っている。公開タグは `v0.6.0`。進捗は §11
 - 対象: AtCoder の Kotlin 言語環境で使う、プリミティブ型特化コレクションライブラリ
 
 ---
@@ -698,7 +698,7 @@ while (queue.isNotEmpty()) {
 
 | 機能 | 内容 |
 |---|---|
-| `IntPair` | `@JvmInline value class(val packed: Long)`。`first`、`second`、順序保存パック(下位側の符号ビットを反転し、辞書式順序と Long の順序を一致させる) |
+| `IntPair` | `@JvmInline value class(val packed: Long)`(§5.8.6)。`first`、`second`、順序保存パック(下位側の符号ビットを反転し、辞書式順序と Long の順序を一致させる) |
 | `FixedBitSet` | 長さ固定のビット列(§5.8.1)。`java.util.BitSet` にはシフトがない |
 | `FastSet` | 64 分木で `[0, N)` の整数集合を管理(§5.8.4)。`floor` / `ceiling` が実質定数時間 |
 | `CsrGraph` | 辺を入れてから一括構築する隣接配列(§5.8.5)。`forEachNeighbor(v) { }`、`degree`、重み付き(Long、Int)、有向 / 無向 |
@@ -826,6 +826,24 @@ g.forEachNeighbor(v) { to -> /* ... */ }
 - **BFS やダイクストラなどのアルゴリズムは入れません。** コレクションの範囲を超えるためです。
 - **大きさ:** 短い提出は、`./bundle -p` の出力で、`CsrGraph` だけなら約 10.0 KB、`LongCsrGraph` なら約 14.5 KB です。
 
+#### 5.8.6 `IntPair` の実装で決めたこと(2026-12-31)
+
+```kotlin
+val seen = LongHashSet()
+seen.add(IntPair(i, j).packed)
+val (a, b) = IntPair(queue.removeFirst())   // queue は LongDeque
+```
+
+`src/main/kotlin/ac_primitive_collections/IntPair.kt` に手で書きました。操作は `first`、`second`、分解、比較(`<` など)、`==`、`toString`(`Pair` と同じ `(1, 2)`)、`packed` です。
+
+- **コレクションには `packed` を明示して渡します。** `IntPair` を直接受け取る拡張関数は作りません。対象のコレクションの数だけ増えるためです。必要になれば後から足せます。
+- **`packed` の大小は、組の辞書式順序と一致します。** `LongArray` のソート、`LongTreeSet`、`LongMinHeap` にそのまま使えます。`first` が `a` 以上の最初の組は、`ceiling(IntPair(a, Int.MIN_VALUE).packed)` で探せます。
+- **`packed` の 0 は `(0, 0)` ではなく `(0, Int.MIN_VALUE)` です。** 順序を合わせるために `second` の符号ビットを反転しているためです。`IntPair(0L)` や、`LongArray` の初期値を `(0, 0)` と見なすと誤ります。KDoc に書きました。
+- **`Comparable<IntPair>` は実装しません。** `Comparable` を受け取る関数に渡すとボクシングするためです。`<` などは `compareTo` 演算子で使えます。
+- **`println(pair)` はボクシングします。** `println(Any?)` が呼ばれるためです。`println("$pair")` ならしません。`List<IntPair>` と `IntPair?` もボクシングします。
+- **ボクシング検査に `box-impl` を足しました。** 値クラスのボクシングは `Integer.valueOf` などを通らず、それまでの検査では見つかりませんでした。`println(pair)` は、この検査が E2E のサンプルで見つけたものです。
+- **大きさ:** `IntPair` だけを使う 1 行の提出で、`./bundle -p` の出力は 1,791 バイトです。
+
 ---
 
 ## 6. ソート戦略
@@ -905,6 +923,7 @@ ASM ですべてのクラスのバイトコードを走査し、次を検出し�
 - `java/lang/{Integer,Long,Double,Float,Short,Byte,Character,Boolean}.valueOf`
 - 上記クラスの `intValue` などのアンボクシング呼び出し
 - `kotlin/jvm/internal/Boxing`
+- `box-impl` の呼び出し(`IntPair` などの値クラスのボクシング。2026-12-31 に追加)
 - 公開シグネチャ上の `Ljava/lang/Integer;` など(`Int?` を返す API の検出)
 - プリミティブ型クラス内の `kotlin/Function*` の使用、`kotlin/Pair` の使用
 
@@ -1300,7 +1319,7 @@ AVL / WBT と B+ 木の比較実験(Int キーのみで実装)、方式の決定
 | 座標圧縮 | Phase 2 の配列拡張で実装済み(`compress()`、§5.8.3) |
 | `FastSet` | 実装済み(2026-12-30)。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.4。E2E の `e2e/usage/fast-set-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
 | `CsrGraph` | 実装済み(2026-12-30)。重みなし、Int、Long の 3 クラス。全ゲートを通過(分岐カバレッジ 100%、変異テストは確認済みの生存変異の表に収まる)。決めたことは §5.8.5。E2E の `e2e/usage/csr-graph-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
-| `IntPair` | 未着手 |
+| `IntPair` | 実装済み(2026-12-31)。全ゲートを通過(分岐カバレッジ 100%、`IntPair` の変異 14 件はすべて検出)。決めたことは §5.8.6。E2E の `e2e/usage/int-pair-all` を足した。AtCoder への提出と、`java.util` との比較(S5)はまだ行っていない |
 
 ### Phase 6: 1.0 リリース
 

@@ -9,6 +9,7 @@ AtCoder の Kotlin 向けに、ボクシングなしで使えるプリミティ�
 - `HashMap`(キーと値の型の組み合わせ 19 種類)、`TreeMap`(16 種類。`kthKey`、`rank` 付き)
 - `FixedBitSet`(シフトのできる固定長のビット列)
 - `FastSet`(`[0, N)` の整数だけを入れる、順序つきの集合。64 分木)
+- `IntPair`(`Int` 2 つを `Long` 1 つに詰めた組。`LongHashSet` などに入れる)
 - `CsrGraph`(隣接リストを配列に詰めたグラフ。重みなし、Int、Long)
 
 ## 予定している内容

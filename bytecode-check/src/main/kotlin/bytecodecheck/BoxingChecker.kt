@@ -81,6 +81,8 @@ object BoxingChecker {
                             when {
                                 owner in BOX_CLASSES && name == "valueOf" -> methodFindings += Finding(className, member, "boxes via $owner.valueOf")
                                 owner in BOX_CLASSES && name in UNBOX_METHODS -> methodFindings += Finding(className, member, "unboxes via $owner.$name")
+                                // What the compiler calls to put a value class such as IntPair in an object.
+                                name == "box-impl" -> methodFindings += Finding(className, member, "boxes via $owner.box-impl")
                                 owner == "java/lang/Number" && name in UNBOX_METHODS -> methodFindings += Finding(className, member, "unboxes via $owner.$name")
                                 owner == "kotlin/jvm/internal/Boxing" || owner == "kotlin/coroutines/jvm/internal/Boxing" -> methodFindings += Finding(className, member, "uses $owner")
                                 owner.startsWith("kotlin/jvm/functions/Function") -> methodFindings += Finding(className, member, "calls non-inlined $owner")
