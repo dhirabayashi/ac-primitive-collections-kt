@@ -46,6 +46,22 @@ class MakesPair {
     fun first(): Any = p.first
 }
 
+@JvmInline
+value class Wrapped(val bits: Long) {
+    override fun toString(): String = "<$bits>"
+}
+
+class BoxesValueClass {
+    fun run(x: Long): Any = listOf(Wrapped(x))
+}
+
+class UsesValueClass {
+    fun run(x: Long): String {
+        val w = Wrapped(x)
+        return if (w == Wrapped(1)) "one" else "$w"
+    }
+}
+
 class Annotated {
     @BoxingApi
     fun toList(a: IntArray): List<Int> = a.toList()

@@ -594,6 +594,19 @@ class AllocationTest {
         }
     }
 
+    @Test
+    fun intPairs() {
+        val set = LongHashSet()
+        for (i in 0 until 64) for (j in 0 until 8) set.add(IntPair(i, j).packed)
+        assertReachesZeroAllocation("int pairs") {
+            val i = (sink++).toInt() and 63
+            val p = IntPair(i, 3)
+            val (a, b) = p
+            if (p.packed in set && p < IntPair(i, 4) && p != IntPair(4, i)) sink += a + b
+            set.forEach { sink += IntPair(it).second }
+        }
+    }
+
     private companion object {
         const val CALLS_PER_ATTEMPT = 2000
     }
